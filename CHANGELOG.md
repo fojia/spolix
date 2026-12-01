@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Version numbering starts at the first tagged release, `0.1.0`. While the project is
+pre-1.0, minor versions may include breaking changes; they are documented per version
+in [UPGRADING.md](UPGRADING.md).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+First public release.
+
+### Added
+
+- Projects from Kanban/Scrum templates: issues with typed properties and custom fields,
+  hierarchy (epic/standard/subtask), labels, sprints with burndown/velocity reports.
+- Views engine: list/board/table/calendar/timeline over one filter/group/sort query model; system backlog
+  and board, personal and shared views, CSV export, bulk operations.
+- Wiki pages: nested tree per project, collaborative block editor shared with issue
+  descriptions, `[[` page references, explicit issue↔page links, backlinks.
+- Collaboration: realtime updates, in-app and email notifications, watchers, mentions,
+  comments, activity history.
+- Workspace administration: invitations, admin/member/guest roles, OIDC single sign-on,
+  personal API tokens, outgoing webhooks, automation rules, CSV import (Jira/Trello).
+- Attachments on local disk or S3-compatible storage, with an opt-in bundled SeaweedFS
+  service and a storage migration command.
+- Operations: single Docker image, compose deployment with optional bundled PostgreSQL,
+  Helm chart, transactional backup/restore CLI, opt-in scheduled and pre-migration backups.
+- Release infrastructure: version reported by `/api/v1/health`, admin update check with
+  an opt-out, multi-arch images published to ghcr.io for every GitHub Release.
+- Internal comments visible only to workspace members.
+- LDAP login with just-in-time user provisioning.
+- Prometheus metrics endpoint and instrumentation.
+- Helm scheduled backups and an optional Prometheus ServiceMonitor.
+- Webhook events `comment.updated` and `comment.deleted`.
+- Bundled third-party license file in the web build.
+
+[Unreleased]: https://github.com/fojia/spolix/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/fojia/spolix/releases/tag/v0.1.0

@@ -1,0 +1,89 @@
+{
+  "title": "Pages",
+  "new": "New page",
+  "empty": "No pages yet",
+  "copyLink": "Copy link",
+  "dialog": {
+    "createTitle": "New page",
+    "renameTitle": "Rename page",
+    "titleLabel": "Title",
+    "iconLabel": "Icon (emoji, optional)",
+    "create": "Create",
+    "save": "Save",
+    "copied": "Copied"
+  },
+  "tree": {
+    "blank": "Blank page",
+    "filter": "Filter pages",
+    "addSubpage": "Add subpage",
+    "rename": "Rename",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveTo": "Move to…",
+    "actions": "Actions for “{{title}}”",
+    "delete": "Delete",
+    "deleteConfirm": "Delete “{{title}}”?",
+    "deleteSubtreeConfirm_one": "Delete “{{title}}” and its {{count}} subpage?",
+    "deleteSubtreeConfirm_other": "Delete “{{title}}” and its {{count}} subpages?",
+    "expand": "Expand",
+    "collapse": "Collapse"
+  },
+  "moveDialog": {
+    "title": "Move “{{title}}” to",
+    "topLevel": "Top level",
+    "search": "Search pages…",
+    "empty": "No matching pages"
+  },
+  "page": {
+    "placeholder": "Write something…",
+    "subpages": "Subpages",
+    "untitled": "Untitled",
+    "addIcon": "Add icon",
+    "removeIcon": "Remove icon",
+    "editedAgo": "Edited {{ago}}",
+    "createdBy": "Created by {{name}}"
+  },
+  "templates": {
+    "meeting": {
+      "name": "Meeting notes",
+      "date": "Date",
+      "attendees": "Attendees",
+      "agenda": "Agenda",
+      "notes": "Notes",
+      "actionItems": "Action items"
+    },
+    "spec": {
+      "name": "Technical spec",
+      "context": "Context",
+      "goals": "Goals",
+      "nonGoals": "Non-goals",
+      "design": "Design",
+      "alternatives": "Alternatives",
+      "openQuestions": "Open questions"
+    },
+    "runbook": {
+      "name": "Runbook",
+      "purpose": "Purpose",
+      "prerequisites": "Prerequisites",
+      "steps": "Steps",
+      "rollback": "Rollback",
+      "contacts": "Contacts"
+    },
+    "decision": {
+      "name": "Decision record",
+      "status": "Status",
+      "context": "Context",
+      "decision": "Decision",
+      "consequences": "Consequences"
+    }
+  },
+  "backlinks": {
+    "title": "Mentioned in",
+    "inPage": "in page “{{title}}”",
+    "inIssue": "in {{key}}",
+    "inComment": "in a comment on {{key}}"
+  },
+  "linkedIssues": {
+    "title": "Linked issues"
+  }
+}

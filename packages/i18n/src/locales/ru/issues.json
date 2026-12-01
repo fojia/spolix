@@ -1,0 +1,146 @@
+{
+  "new": "Новая задача",
+  "create": "Создать",
+  "createAnother": "Создать ещё",
+  "titlePlaceholder": "Название задачи",
+  "quickAdd": "Добавить задачу",
+  "descriptionPlaceholder": "Добавьте описание…",
+  "fields": {
+    "project": "Проект",
+    "title": "Название",
+    "type": "Тип",
+    "status": "Статус",
+    "priority": "Приоритет",
+    "assignee": "Исполнитель",
+    "reporter": "Автор",
+    "sprint": "Спринт",
+    "parent": "Родитель",
+    "epic": "Эпик",
+    "estimate": "Оценка",
+    "dueDate": "Срок",
+    "labels": "Метки",
+    "createdAt": "Создана",
+    "updatedAt": "Обновлена",
+    "key": "Ключ",
+    "checklist": "Чек-лист"
+  },
+  "priority": {
+    "none": "Без приоритета",
+    "low": "Низкий",
+    "medium": "Средний",
+    "high": "Высокий",
+    "urgent": "Срочный"
+  },
+  "unassigned": "Не назначен",
+  "quickActions": "Быстрые действия",
+  "prevIssue": "Предыдущая задача",
+  "nextIssue": "Следующая задача",
+  "none": "Нет",
+  "backlog": "Бэклог",
+  "noParent": "Без родителя",
+  "unknownUser": "Неизвестный пользователь",
+  "points": "{{count}} б.",
+  "children": "Дочерние задачи",
+  "subtasks": "Подзадачи",
+  "addChild": "Добавить дочернюю задачу",
+  "addSubtask": "Добавить подзадачу",
+  "links": {
+    "title": "Связи",
+    "add": "Добавить связь",
+    "targetKey": "Ключ задачи, например {{key}}-1",
+    "remove": "Удалить связь",
+    "blocks_outward": "блокирует",
+    "blocks_inward": "заблокирована",
+    "relates_outward": "связана с",
+    "relates_inward": "связана с",
+    "duplicates_outward": "дублирует",
+    "duplicates_inward": "дублируется"
+  },
+  "comments": {
+    "title": "Комментарии",
+    "placeholder": "Напишите комментарий…",
+    "submit": "Отправить",
+    "edit": "Изменить",
+    "delete": "Удалить",
+    "edited": "изменён",
+    "internal": "Внутренний",
+    "internalHint": "Виден только участникам рабочего пространства — скрыт от гостей",
+    "empty": "Комментариев пока нет"
+  },
+  "activity": {
+    "title": "История",
+    "created": "{{actor}} создал(а) задачу",
+    "changed": "{{actor}} изменил(а) {{field}}: {{from}} → {{to}}",
+    "changedLabels": "{{actor}} изменил(а) метки",
+    "renamed": "{{actor}} переименовал(а) задачу",
+    "commented": "{{actor}} оставил(а) комментарий",
+    "linked": "{{actor}} добавил(а) связь с {{target}}"
+  },
+  "tabs": {
+    "comments": "Комментарии",
+    "history": "История"
+  },
+  "delete": "Удалить задачу",
+  "deleteConfirm": "Удалить {{key}}? Подзадачи тоже будут удалены. Это действие нельзя отменить.",
+  "copyLink": "Копировать ссылку",
+  "openFull": "Открыть на всю страницу",
+  "close": "Закрыть",
+  "saving": "Сохранение…",
+  "conflict": "Описание изменил кто-то другой. Обновите, чтобы увидеть последнюю версию — несохранённые правки будут потеряны.",
+  "reload": "Обновить",
+  "myTasks": {
+    "title": "Мои задачи",
+    "assigned": "Назначенные",
+    "reported": "Созданные",
+    "watching": "Отслеживаемые",
+    "empty": {
+      "assigned": "На вас ничего не назначено.",
+      "reported": "Вы не создавали открытых задач.",
+      "watching": "Вы не отслеживаете открытые задачи."
+    }
+  },
+  "mention": {
+    "noResults": "Пользователи не найдены"
+  },
+  "watchers": {
+    "title": "Наблюдатели",
+    "watch": "Следить",
+    "unwatch": "Не следить",
+    "watching": "Вы следите"
+  },
+  "attachments": {
+    "title": "Вложения",
+    "upload": "Прикрепить файл",
+    "empty": "Вложений нет",
+    "delete": "Удалить вложение",
+    "download": "Скачать"
+  },
+  "backlinks": {
+    "title": "Упоминается в",
+    "inDocument": "в документе",
+    "inComment": "в комментарии",
+    "inPage": "на странице"
+  },
+  "yes": "Да",
+  "no": "Нет",
+  "duplicate": "Дублировать",
+  "cloneTitle": "Копия: {{title}}",
+  "pages": {
+    "title": "Страницы",
+    "empty": "Страниц пока нет. Свяжите существующую или создайте новую.",
+    "link": "Связать страницу",
+    "newPage": "Новая страница",
+    "searchPlaceholder": "Поиск страниц…",
+    "noResults": "Страницы не найдены",
+    "unlink": "Убрать связь",
+    "linked": "Связана",
+    "mentionedHere": "Упомянута здесь",
+    "mentionsThis": "Упоминает эту задачу"
+  },
+  "checklist": "Чек-лист: выполнено {{done}} из {{total}}",
+  "inspector": "Панель свойств",
+  "addProperty": "Свойство",
+  "addPropertyMenu": "Добавить свойство",
+  "addLabel": "Добавить метку",
+  "breadcrumbs": "Навигация"
+}

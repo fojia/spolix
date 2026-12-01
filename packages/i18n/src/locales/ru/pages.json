@@ -1,0 +1,91 @@
+{
+  "title": "Страницы",
+  "new": "Новая страница",
+  "empty": "Страниц пока нет",
+  "copyLink": "Копировать ссылку",
+  "dialog": {
+    "createTitle": "Новая страница",
+    "renameTitle": "Переименовать страницу",
+    "titleLabel": "Название",
+    "iconLabel": "Иконка (эмодзи, необязательно)",
+    "create": "Создать",
+    "save": "Сохранить",
+    "copied": "Скопировано"
+  },
+  "tree": {
+    "blank": "Пустая страница",
+    "filter": "Фильтр страниц",
+    "addSubpage": "Добавить подстраницу",
+    "rename": "Переименовать",
+    "moveUp": "Переместить выше",
+    "moveDown": "Переместить ниже",
+    "moveTo": "Переместить в…",
+    "actions": "Действия для «{{title}}»",
+    "delete": "Удалить",
+    "deleteConfirm": "Удалить «{{title}}»?",
+    "deleteSubtreeConfirm_one": "Удалить «{{title}}» и {{count}} подстраницу?",
+    "deleteSubtreeConfirm_few": "Удалить «{{title}}» и {{count}} подстраницы?",
+    "deleteSubtreeConfirm_many": "Удалить «{{title}}» и {{count}} подстраниц?",
+    "deleteSubtreeConfirm_other": "Удалить «{{title}}» и {{count}} подстраниц?",
+    "expand": "Развернуть",
+    "collapse": "Свернуть"
+  },
+  "moveDialog": {
+    "title": "Переместить «{{title}}» в",
+    "topLevel": "Верхний уровень",
+    "search": "Поиск страниц…",
+    "empty": "Нет подходящих страниц"
+  },
+  "page": {
+    "placeholder": "Напишите что-нибудь…",
+    "subpages": "Подстраницы",
+    "untitled": "Без названия",
+    "addIcon": "Добавить иконку",
+    "removeIcon": "Убрать иконку",
+    "editedAgo": "Изменено {{ago}}",
+    "createdBy": "Создал(а) {{name}}"
+  },
+  "templates": {
+    "meeting": {
+      "name": "Заметки встречи",
+      "date": "Дата",
+      "attendees": "Участники",
+      "agenda": "Повестка",
+      "notes": "Заметки",
+      "actionItems": "Задачи"
+    },
+    "spec": {
+      "name": "Техническая спецификация",
+      "context": "Контекст",
+      "goals": "Цели",
+      "nonGoals": "Нецели",
+      "design": "Дизайн",
+      "alternatives": "Альтернативы",
+      "openQuestions": "Открытые вопросы"
+    },
+    "runbook": {
+      "name": "Инструкция",
+      "purpose": "Назначение",
+      "prerequisites": "Предварительные требования",
+      "steps": "Шаги",
+      "rollback": "Откат",
+      "contacts": "Контакты"
+    },
+    "decision": {
+      "name": "Запись о решении",
+      "status": "Статус",
+      "context": "Контекст",
+      "decision": "Решение",
+      "consequences": "Последствия"
+    }
+  },
+  "backlinks": {
+    "title": "Упоминается в",
+    "inPage": "на странице «{{title}}»",
+    "inIssue": "в {{key}}",
+    "inComment": "в комментарии к {{key}}"
+  },
+  "linkedIssues": {
+    "title": "Связанные задачи"
+  }
+}

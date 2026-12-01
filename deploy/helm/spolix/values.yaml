@@ -1,0 +1,155 @@
+# Default values for spolix.
+
+replicaCount: 1
+
+image:
+  # Releases publish ghcr.io/fojia/spolix. To run a self-built image instead,
+  # override the repository (and push it somewhere the cluster can pull from):
+  #   docker build -t registry.example.com/spolix:0.1.0 .
+  repository: ghcr.io/fojia/spolix
+  tag: latest
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+nameOverride: ''
+fullnameOverride: ''
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ''
+  annotations: {}
+  hosts:
+    - host: app.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Attachment object storage. The default local driver stores files in the uploads PVC.
+# Use driver=s3 for AWS S3 or an S3-compatible service. Multiple replicas require
+# driver=s3 because the default uploads PVC is ReadWriteOnce.
+storage:
+  driver: local
+  s3:
+    # Empty means AWS S3; set the endpoint for S3-compatible services.
+    endpoint: ''
+    bucket: ''
+    region: us-east-1
+    # Empty means the app default: true when endpoint is set, false for AWS.
+    # Set boolean true/false only to override that default.
+    forcePathStyle: ''
+    # Preferred for static credentials: an existing secret containing both keys.
+    existingSecret: ''
+    accessKeyIdKey: S3_ACCESS_KEY_ID
+    secretAccessKeyKey: S3_SECRET_ACCESS_KEY
+    # Alternative to existingSecret. Both values are stored in a generated secret.
+    # Leave both empty to use the AWS SDK credential chain (for example pod identity).
+    accessKeyId: ''
+    secretAccessKey: ''
+
+# Persistent storage for uploaded attachments when storage.driver=local
+# (UPLOAD_DIR=/data/uploads). Set enabled=false when storage.driver=s3.
+persistence:
+  uploads:
+    enabled: true
+    size: 5Gi
+    storageClass: ''
+    accessMode: ReadWriteOnce
+
+# External PostgreSQL (>= 15). Either point DATABASE_URL at an existing secret
+# or provide database.url and let the chart create the secret.
+database:
+  existingSecret: ''
+  # Name of the key inside existingSecret.
+  secretKey: DATABASE_URL
+  # Full URL, e.g. postgres://user:pass@host:5432/dbname — stored in a generated secret.
+  url: ''
+
+app:
+  # Public URL of the instance; used for invitation/notification links and secure cookies.
+  appUrl: http://localhost:8080
+  # Set true behind a TLS-terminating ingress/proxy.
+  trustProxy: true
+  logLevel: info
+  attachmentMaxMb: 25
+
+oidc:
+  enabled: false
+  issuer: ''
+  clientId: ''
+  clientSecret: ''
+  redirectUri: ''
+  scopes: 'openid profile email'
+
+smtp:
+  host: ''
+  port: 587
+  secure: false
+  user: ''
+  pass: ''
+  from: ''
+
+# Prometheus metrics. When enabled, METRICS_TOKEN comes from either an existing
+# secret or the chart-generated secret using metrics.token.
+metrics:
+  enabled: false
+  token: ''
+  existingSecret: ''
+  secretKey: METRICS_TOKEN
+  serviceMonitor:
+    enabled: false
+
+# LDAP authentication. The bind password is read from existingSecret/secretKey
+# or stored in the chart-generated secret when ldap.bindPassword is set.
+ldap:
+  enabled: false
+  url: ''
+  bindDn: ''
+  bindPassword: ''
+  existingSecret: ''
+  secretKey: LDAP_BIND_PASSWORD
+  searchBase: ''
+  searchFilter: '(|(uid={{login}})(mail={{login}}))'
+  emailAttribute: mail
+  nameAttribute: cn
+  startTls: false
+  tlsRejectUnauthorized: true
+  timeoutMs: 5000
+
+# Scheduled backups. With local attachment storage the job mounts the uploads
+# PVC read-only; use S3 or an RWX uploads volume when the backup cannot be
+# scheduled on the same node as the app.
+backup:
+  enabled: false
+  schedule: '0 3 * * *'
+  timeZone: ''
+  keep: 7
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  resources: {}
+  persistence:
+    existingClaim: ''
+    size: 10Gi
+    storageClass: ''
+    accessMode: ReadWriteOnce
+
+# Extra environment variables (non-secret) and secretKeyRefs.
+extraEnv: {}
+extraEnvFrom: []
+
+resources: {}
+# resources:
+#   requests: { cpu: 100m, memory: 256Mi }
+#   limits: { cpu: "1", memory: 1Gi }
+
+# Optional pod and container security contexts, applied to both the app and backup pods.
+podSecurityContext: {}
+securityContext: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

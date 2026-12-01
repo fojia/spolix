@@ -1,0 +1,135 @@
+{
+  "title": "Projects",
+  "new": "New project",
+  "empty": "No projects yet. Create the first one.",
+  "showArchived": "Show archived",
+  "archived": "Archived",
+  "fields": {
+    "name": "Name",
+    "key": "Key",
+    "keyHint": "2–10 letters or digits, used in issue keys like {{key}}-12. Can't be changed later.",
+    "description": "Description",
+    "template": "Template",
+    "visibility": "Visibility",
+    "lead": "Lead"
+  },
+  "templates": {
+    "kanban": "Kanban",
+    "kanbanHint": "A simple board. Turn on sprints, estimates and epics later if needed.",
+    "scrum": "Scrum",
+    "scrumHint": "Backlog, sprints, story points and epics."
+  },
+  "visibility": {
+    "workspace": "Everyone in the workspace",
+    "private": "Only project members"
+  },
+  "create": "Create project",
+  "settings": {
+    "title": "Project settings",
+    "general": "General",
+    "features": "Features",
+    "members": "Members",
+    "statuses": "Statuses",
+    "types": "Issue types",
+    "labels": "Labels",
+    "archive": "Archive project",
+    "unarchive": "Restore project",
+    "fields": "Custom fields",
+    "fieldName": "Field name",
+    "fieldType": "Type",
+    "fieldOptions": "Options (comma-separated)",
+    "fieldOptionsHint": "e.g. Low, Medium, High",
+    "automation": "Automation",
+    "import": "Import",
+    "webhooks": "Webhooks"
+  },
+  "features": {
+    "sprints": "Sprints",
+    "sprintsHint": "Backlog, sprint planning and the sprint board.",
+    "estimates": "Estimates",
+    "estimatesHint": "Story points on issues, used in burndown charts.",
+    "epics": "Epics",
+    "epicsHint": "Group issues into epics."
+  },
+  "members": {
+    "add": "Add member",
+    "remove": "Remove",
+    "hintWorkspace": "Everyone in the workspace (except guests) can access this project as a member. Add people here to give them another role, or to give guests access.",
+    "hintPrivate": "Only the people listed here and workspace admins can access this project.",
+    "select": "Select a user",
+    "role": "Project role"
+  },
+  "roles": {
+    "admin": "Project admin",
+    "member": "Member",
+    "viewer": "Viewer"
+  },
+  "categories": {
+    "todo": "To do",
+    "in_progress": "In progress",
+    "done": "Done"
+  },
+  "levels": {
+    "epic": "Epic",
+    "standard": "Standard",
+    "subtask": "Subtask"
+  },
+  "config": {
+    "add": "Add",
+    "delete": "Delete",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveIssuesTo": "Move its issues to",
+    "color": "Color",
+    "category": "Category",
+    "level": "Level",
+    "icon": "Icon",
+    "clear": "Clear"
+  },
+  "fieldTypes": {
+    "text": "Text",
+    "number": "Number",
+    "select": "Select",
+    "multi_select": "Multi-select",
+    "date": "Date",
+    "checkbox": "Checkbox"
+  },
+  "automation": {
+    "name": "Name",
+    "trigger": "Trigger",
+    "onCreate": "Issue created",
+    "onUpdate": "Issue updated",
+    "anyChange": "Any change",
+    "field": "Field",
+    "actions": "Actions",
+    "action": "Action",
+    "addAction": "Add action",
+    "setField": "Set field",
+    "setCustom": "Set custom field",
+    "addLabel": "Add label",
+    "value": "Value",
+    "empty": "No rules yet",
+    "triggerFieldHint": "Only when this field changes (optional)"
+  },
+  "import": {
+    "title": "Import issues",
+    "source": "Source",
+    "jira": "Jira CSV export",
+    "trello": "Trello board JSON",
+    "file": "Choose file",
+    "run": "Import",
+    "result": "Created {{created}}, skipped {{skipped}}",
+    "errors": "{{count}} rows failed",
+    "hint": "Jira: CSV export with Summary/Status columns. Trello: board JSON export."
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "url": "Endpoint URL",
+    "events": "Events",
+    "add": "Add webhook",
+    "secretHint": "Secret shown once — verify X-App-Signature (HMAC-SHA256).",
+    "empty": "No webhooks yet",
+    "lastDelivery": "Last delivery",
+    "enabled": "Enabled"
+  }
+}

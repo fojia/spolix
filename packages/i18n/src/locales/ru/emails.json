@@ -1,0 +1,22 @@
+{
+  "mention": {
+    "subject": "[{{app}}] {{actor}} упомянул(а) вас в {{key}}",
+    "body": "{{actor}} упомянул(а) вас в {{key}}: {{title}}\n\nОткрыть: {{url}}\n\n— {{app}}"
+  },
+  "comment": {
+    "subject": "[{{app}}] Новый комментарий в {{key}}",
+    "body": "{{actor}} прокомментировал(а) {{key}}: {{title}}\n\nОткрыть: {{url}}\n\n— {{app}}"
+  },
+  "assigned": {
+    "subject": "[{{app}}] Вас назначили исполнителем {{key}}",
+    "body": "{{actor}} назначил(а) вас исполнителем {{key}}: {{title}}\n\nОткрыть: {{url}}\n\n— {{app}}"
+  },
+  "issue.updated": {
+    "subject": "[{{app}}] Обновлена задача {{key}}",
+    "body": "{{actor}} обновил(а) {{key}}: {{title}}\n\nОткрыть: {{url}}\n\n— {{app}}"
+  },
+  "invitation": {
+    "subject": "[{{app}}] Вас пригласили в {{workspace}}",
+    "body": "Вас пригласили присоединиться к {{workspace}} в {{app}}.\n\nПримите приглашение: {{url}}\n\nСсылка действует 7 дней."
+  }
+}

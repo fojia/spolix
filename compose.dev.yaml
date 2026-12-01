@@ -1,0 +1,40 @@
+# Local development database (used by `pnpm dev` and tests).
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # S3-compatible storage for development and integration tests.
+  # Endpoint: http://localhost:8333; static credentials below are test-only.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54
+    command: server -dir=/data -volume.max=100 -filer -s3 -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: test-access-key
+      AWS_SECRET_ACCESS_KEY: test-secret-key
+    ports:
+      - '8333:8333'
+    volumes:
+      - seaweedfs-dev:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8333/status >/dev/null || exit 1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  pgdata-dev:
+  seaweedfs-dev:

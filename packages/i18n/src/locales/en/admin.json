@@ -1,0 +1,37 @@
+{
+  "users": {
+    "title": "Users",
+    "role": "Role",
+    "status": "Status",
+    "active": "Active",
+    "inactive": "Deactivated",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "you": "you"
+  },
+  "roles": {
+    "admin": "Admin",
+    "member": "Member",
+    "guest": "Guest"
+  },
+  "invite": {
+    "title": "Invite user",
+    "submit": "Create invitation",
+    "linkHint": "Send this link to the user. It expires in 7 days.",
+    "pending": "Pending invitations",
+    "expires": "Expires {{date}}",
+    "none": "No pending invitations",
+    "link": "Invitation link"
+  },
+  "about": {
+    "title": "About",
+    "version": "Version {{version}}",
+    "updateAvailable": "{{app}} {{version}} is available",
+    "github": "GitHub repository"
+  },
+  "workspace": {
+    "title": "Workspace settings",
+    "name": "Workspace name",
+    "defaultLocale": "Default language"
+  }
+}

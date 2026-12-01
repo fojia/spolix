@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 2s --health-timeout 3s --health-retries 30
+      openldap:
+        image: osixia/openldap:1.5.0
+        env:
+          LDAP_ORGANISATION: Spolix
+          LDAP_DOMAIN: spolix.test
+          LDAP_ADMIN_PASSWORD: admin
+        ports: ['3389:389']
+        options: >-
+          --health-cmd "ldapsearch -x -H ldap://localhost -b dc=spolix,dc=test -D cn=admin,dc=spolix,dc=test -w admin >/dev/null"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      seaweedfs:
+        image: chrislusf/seaweedfs:4.54
+        env:
+          AWS_ACCESS_KEY_ID: test-access-key
+          AWS_SECRET_ACCESS_KEY: test-secret-key
+        ports: ['8333:8333']
+        command: server -volume.max=100 -filer -s3 -master.telemetry=false
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:8333/status >/dev/null || exit 1"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm --filter @app/server test:coverage
+        env:
+          TEST_S3_ENDPOINT: http://localhost:8333
+          TEST_LDAP_URL: ldap://localhost:3389
+      - run: pnpm --filter @app/web --filter @app/shared --filter @app/i18n test
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: e2e
+      - run: pnpm e2e
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4.3.1
+        with:
+          version: v3.18.4
+      - name: Install kubeconform
+        run: |
+          curl -fsSL -o kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          tar -xzf kubeconform.tar.gz kubeconform
+          sudo install kubeconform /usr/local/bin/kubeconform
+      - run: helm lint deploy/helm/spolix
+      - name: Validate rendered manifests
+        run: |
+          helm template app ./deploy/helm/spolix | kubeconform -strict -ignore-missing-schemas
+          helm template app ./deploy/helm/spolix --set backup.enabled=true,database.url=postgres://x | kubeconform -strict -ignore-missing-schemas
+          helm template app ./deploy/helm/spolix --set backup.enabled=true,storage.driver=s3,persistence.uploads.enabled=false,storage.s3.bucket=x,database.url=postgres://x | kubeconform -strict -ignore-missing-schemas
+          helm template app ./deploy/helm/spolix --set metrics.enabled=true,metrics.token=1234567890123456,metrics.serviceMonitor.enabled=true,database.url=postgres://x | kubeconform -strict -ignore-missing-schemas
+          helm template app ./deploy/helm/spolix --set ldap.enabled=true,ldap.url=ldap://ldap,ldap.searchBase=dc=x,database.url=postgres://x | kubeconform -strict -ignore-missing-schemas
+      - name: Guard backup pods against the Service selector
+        run: |
+          python3 -m pip install PyYAML==6.0.3
+          helm template app ./deploy/helm/spolix --set backup.enabled=true,database.url=postgres://x > /tmp/spolix-backup.yaml
+          python3 - <<'PY'
+          import sys
+          import yaml
+
+          docs = list(yaml.safe_load_all(open('/tmp/spolix-backup.yaml')))
+          service = next(doc for doc in docs if doc and doc.get('kind') == 'Service')
+          cronjob = next(doc for doc in docs if doc and doc.get('kind') == 'CronJob')
+          selector = service['spec']['selector']
+          labels = cronjob['spec']['jobTemplate']['spec']['template']['metadata']['labels']
+          if all(labels.get(key) == value for key, value in selector.items()):
+              sys.exit(f'backup pod labels satisfy the Service selector: {selector}')
+          PY
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

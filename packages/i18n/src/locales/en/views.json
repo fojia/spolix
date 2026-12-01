@@ -1,0 +1,118 @@
+{
+  "new": "New view",
+  "name": "View name",
+  "layout": "Layout",
+  "layouts": {
+    "list": "List",
+    "board": "Board",
+    "table": "Table",
+    "backlog": "Backlog",
+    "calendar": "Calendar",
+    "timeline": "Timeline"
+  },
+  "personal": "Only for me",
+  "save": "Save view",
+  "saveAsNew": "Save as new view",
+  "reset": "Reset",
+  "delete": "Delete view",
+  "rename": "Rename",
+  "filter": "Filter",
+  "addFilter": "Add filter",
+  "search": "Search issues…",
+  "onlyMine": "Only my issues",
+  "groupBy": "Group by",
+  "noGrouping": "No grouping",
+  "sortBy": "Sort by",
+  "sortFields": {
+    "rank": "Manual order",
+    "createdAt": "Created",
+    "updatedAt": "Updated",
+    "priority": "Priority",
+    "dueDate": "Due date",
+    "number": "Key",
+    "title": "Title"
+  },
+  "sortDir": {
+    "asc": "Ascending",
+    "desc": "Descending"
+  },
+  "settings": "View settings",
+  "properties": "Shown properties",
+  "position": "Tab order",
+  "moveEarlier": "Move earlier",
+  "moveLater": "Move later",
+  "groups": {
+    "status": "Status",
+    "assignee": "Assignee",
+    "priority": "Priority",
+    "type": "Type",
+    "parent": "Parent",
+    "sprint": "Sprint"
+  },
+  "ops": {
+    "eq": "is",
+    "neq": "is not",
+    "isEmpty": "is empty",
+    "isNotEmpty": "is not empty",
+    "contains": "contains",
+    "lt": "<",
+    "gt": ">",
+    "in": "in",
+    "nin": "not in"
+  },
+  "filterFields": {
+    "status": "Status",
+    "statusCategory": "Status category",
+    "type": "Type",
+    "assignee": "Assignee",
+    "reporter": "Reporter",
+    "priority": "Priority",
+    "label": "Label",
+    "sprint": "Sprint",
+    "parent": "Parent",
+    "dueDate": "Due date",
+    "createdAt": "Created",
+    "estimate": "Estimate",
+    "text": "Text"
+  },
+  "datePresets": {
+    "0d": "Today",
+    "-7d": "7 days ago",
+    "-30d": "30 days ago",
+    "+7d": "In 7 days",
+    "custom": "Custom date"
+  },
+  "quickChips": {
+    "overdue": "Overdue",
+    "dueIn7": "Due in 7 days",
+    "unassigned": "Unassigned",
+    "reportedByMe": "Reported by me"
+  },
+  "removeFilter": "Remove filter",
+  "bulk": {
+    "select": "Select {{key}}",
+    "selectAll": "Select all",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "deleteConfirm": "Delete {{count}} issues? Subtasks are deleted too.",
+    "clear": "Clear selection",
+    "delete": "Delete"
+  },
+  "me": "Me",
+  "activeSprint": "Active sprint",
+  "empty": "No issues",
+  "emptyIssues": "No issues yet",
+  "emptyFiltered": "No issues match these filters",
+  "clearFilters": "Clear filters",
+  "truncated": "Showing the first {{count}} issues. Narrow the filter to see the rest.",
+  "count_one": "{{count}} issue",
+  "count_other": "{{count}} issues",
+  "calendar": {
+    "prev": "Previous month",
+    "next": "Next month",
+    "today": "Today",
+    "unscheduled": "No due date"
+  },
+  "exportCsv": "Export CSV",
+  "denseCards": "Compact cards"
+}

@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+**/dist
+**/drizzle/meta
+LICENSE
+deploy/helm/*/templates/

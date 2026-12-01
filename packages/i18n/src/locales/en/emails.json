@@ -1,0 +1,22 @@
+{
+  "mention": {
+    "subject": "[{{app}}] {{actor}} mentioned you in {{key}}",
+    "body": "{{actor}} mentioned you in {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+  },
+  "comment": {
+    "subject": "[{{app}}] New comment on {{key}}",
+    "body": "{{actor}} commented on {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+  },
+  "assigned": {
+    "subject": "[{{app}}] You were assigned to {{key}}",
+    "body": "{{actor}} assigned you to {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+  },
+  "issue.updated": {
+    "subject": "[{{app}}] {{key}} was updated",
+    "body": "{{actor}} updated {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+  },
+  "invitation": {
+    "subject": "[{{app}}] You've been invited to {{workspace}}",
+    "body": "You've been invited to join {{workspace}} on {{app}}.\n\nAccept the invitation: {{url}}\n\nThe link expires in 7 days."
+  }
+}

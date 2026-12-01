@@ -1,0 +1,122 @@
+{
+  "new": "Новый вид",
+  "name": "Название вида",
+  "layout": "Отображение",
+  "layouts": {
+    "list": "Список",
+    "board": "Доска",
+    "table": "Таблица",
+    "backlog": "Бэклог",
+    "calendar": "Календарь",
+    "timeline": "Таймлайн"
+  },
+  "personal": "Только для меня",
+  "save": "Сохранить вид",
+  "saveAsNew": "Сохранить как новый вид",
+  "reset": "Сбросить",
+  "delete": "Удалить вид",
+  "rename": "Переименовать",
+  "filter": "Фильтр",
+  "addFilter": "Добавить фильтр",
+  "search": "Поиск задач…",
+  "onlyMine": "Только мои",
+  "groupBy": "Группировка",
+  "noGrouping": "Без группировки",
+  "sortBy": "Сортировка",
+  "sortFields": {
+    "rank": "Вручную",
+    "createdAt": "Создана",
+    "updatedAt": "Обновлена",
+    "priority": "Приоритет",
+    "dueDate": "Срок",
+    "number": "Ключ",
+    "title": "Название"
+  },
+  "sortDir": {
+    "asc": "По возрастанию",
+    "desc": "По убыванию"
+  },
+  "settings": "Настройки вида",
+  "properties": "Отображаемые свойства",
+  "position": "Порядок вкладок",
+  "moveEarlier": "Выше",
+  "moveLater": "Ниже",
+  "groups": {
+    "status": "Статус",
+    "assignee": "Исполнитель",
+    "priority": "Приоритет",
+    "type": "Тип",
+    "parent": "Родитель",
+    "sprint": "Спринт"
+  },
+  "ops": {
+    "eq": "равно",
+    "neq": "не равно",
+    "isEmpty": "пусто",
+    "isNotEmpty": "не пусто",
+    "contains": "содержит",
+    "lt": "меньше",
+    "gt": "больше",
+    "in": "один из",
+    "nin": "не один из"
+  },
+  "filterFields": {
+    "status": "Статус",
+    "statusCategory": "Категория статуса",
+    "type": "Тип",
+    "assignee": "Исполнитель",
+    "reporter": "Автор",
+    "priority": "Приоритет",
+    "label": "Метка",
+    "sprint": "Спринт",
+    "parent": "Родитель",
+    "dueDate": "Срок",
+    "createdAt": "Создано",
+    "estimate": "Оценка",
+    "text": "Текст"
+  },
+  "datePresets": {
+    "0d": "Сегодня",
+    "-7d": "7 дней назад",
+    "-30d": "30 дней назад",
+    "+7d": "Через 7 дней",
+    "custom": "Другая дата"
+  },
+  "quickChips": {
+    "overdue": "Просроченные",
+    "dueIn7": "Срок — 7 дней",
+    "unassigned": "Без исполнителя",
+    "reportedByMe": "Созданные мной"
+  },
+  "removeFilter": "Убрать фильтр",
+  "bulk": {
+    "select": "Выбрать {{key}}",
+    "selectAll": "Выбрать все",
+    "selected_one": "Выбрана {{count}} задача",
+    "selected_few": "Выбрано {{count}} задачи",
+    "selected_many": "Выбрано {{count}} задач",
+    "selected_other": "Выбрано {{count}} задачи",
+    "deleteConfirm": "Удалить задачи: {{count}}? Подзадачи тоже будут удалены.",
+    "clear": "Снять выделение",
+    "delete": "Удалить"
+  },
+  "me": "Я",
+  "activeSprint": "Активный спринт",
+  "empty": "Нет задач",
+  "emptyIssues": "Задач пока нет",
+  "emptyFiltered": "Нет задач по этим фильтрам",
+  "clearFilters": "Сбросить фильтры",
+  "truncated": "Показаны первые {{count}} задач. Уточните фильтр, чтобы увидеть остальные.",
+  "count_one": "{{count}} задача",
+  "count_few": "{{count}} задачи",
+  "count_many": "{{count}} задач",
+  "count_other": "{{count}} задачи",
+  "calendar": {
+    "prev": "Предыдущий месяц",
+    "next": "Следующий месяц",
+    "today": "Сегодня",
+    "unscheduled": "Без срока"
+  },
+  "exportCsv": "Экспорт CSV",
+  "denseCards": "Компактные карточки"
+}

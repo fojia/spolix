@@ -1,0 +1,18 @@
+# Reverse proxy with automatic HTTPS (Let's Encrypt/ZeroSSL) for Spolix.
+# Caddy terminates TLS and forwards everything — including WebSocket upgrades
+# (collaborative editing and realtime events) — to the app container.
+#
+# Required: DOMAIN in .env (e.g. spolix.example.com) with DNS pointing at this host,
+# ports 80+443 reachable from the internet for the certificate challenge.
+
+{$DOMAIN} {
+	reverse_proxy app:8080
+
+	# Uploaded files can be large; Caddy streams them by default, no body limit needed.
+	header {
+		# The app sets its own security headers; only add what it cannot know:
+		# enforce HTTPS for a year once the domain is live.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

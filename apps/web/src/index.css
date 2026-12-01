@@ -1,0 +1,207 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: oklch(0.985 0.0015 95);
+  --foreground: oklch(0.28 0.008 85);
+  --card: oklch(0.995 0.001 95);
+  --card-foreground: oklch(0.28 0.008 85);
+  --popover: oklch(0.995 0.001 95);
+  --popover-foreground: oklch(0.28 0.008 85);
+  --primary: oklch(0.545 0.125 32);
+  --primary-foreground: oklch(0.98 0.005 90);
+  --secondary: oklch(0.962 0.003 90);
+  --secondary-foreground: oklch(0.33 0.008 80);
+  --muted: oklch(0.962 0.003 90);
+  --muted-foreground: oklch(0.53 0.008 80);
+  --accent: oklch(0.945 0.004 88);
+  --accent-foreground: oklch(0.31 0.008 80);
+  --destructive: oklch(0.55 0.2 27);
+  --border: oklch(0.91 0.004 88);
+  --input: oklch(0.86 0.004 88);
+  --ring: oklch(0.545 0.125 32 / 0.5);
+  --radius: 0.625rem;
+  --shadow-card: 0 1px 2px oklch(0.3 0.005 80 / 0.05), 0 2px 8px -2px oklch(0.3 0.005 80 / 0.06);
+  --shadow-pop: 0 4px 16px -4px oklch(0.25 0.005 80 / 0.12), 0 12px 40px -12px oklch(0.25 0.005 80 / 0.16);
+}
+
+.dark {
+  --background: oklch(0.17 0.005 90);
+  --foreground: oklch(0.92 0.008 90);
+  --card: oklch(0.21 0.006 90);
+  --card-foreground: oklch(0.92 0.008 90);
+  --popover: oklch(0.235 0.006 90);
+  --popover-foreground: oklch(0.92 0.008 90);
+  --primary: oklch(0.7 0.14 38);
+  --primary-foreground: oklch(0.2 0.02 50);
+  --secondary: oklch(0.265 0.008 90);
+  --secondary-foreground: oklch(0.92 0.008 90);
+  --muted: oklch(0.265 0.008 90);
+  --muted-foreground: oklch(0.66 0.012 85);
+  --accent: oklch(0.295 0.01 90);
+  --accent-foreground: oklch(0.92 0.008 90);
+  --destructive: oklch(0.65 0.19 25);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.7 0.14 38 / 0.6);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 2px 8px -2px oklch(0 0 0 / 0.25);
+  --shadow-pop: 0 8px 24px -6px oklch(0 0 0 / 0.45), 0 16px 48px -16px oklch(0 0 0 / 0.5);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-optical-sizing: auto;
+  }
+  ::selection {
+    @apply bg-primary/20;
+  }
+  /* Slim, theme-aware scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-border;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/40;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  kbd {
+    @apply rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground shadow-[0_1px_0_var(--border)];
+  }
+}
+
+@layer utilities {
+  .card-lift {
+    @apply transition-[border-color,box-shadow,transform] duration-150;
+  }
+  .card-lift:hover {
+    @apply border-primary/30 shadow-card;
+  }
+}
+
+/* Rich text (Tiptap / ProseMirror) */
+.prose-editor {
+  @apply min-h-6 text-sm leading-relaxed;
+}
+.prose-editor > * + * {
+  @apply mt-2;
+}
+.prose-editor h1 {
+  @apply text-2xl font-semibold;
+}
+.prose-editor h2 {
+  @apply mt-4 text-xl font-semibold;
+}
+.prose-editor h3 {
+  @apply mt-3 text-base font-semibold;
+}
+.prose-editor ul {
+  @apply list-disc pl-6;
+}
+.prose-editor ol {
+  @apply list-decimal pl-6;
+}
+.prose-editor ul[data-type='taskList'] {
+  @apply list-none pl-1;
+}
+.prose-editor ul[data-type='taskList'] li {
+  @apply flex items-start gap-2;
+}
+.prose-editor ul[data-type='taskList'] li > label {
+  @apply mt-0.5 select-none;
+}
+.prose-editor ul[data-type='taskList'] li[data-checked='true'] > div > :not(ul) {
+  @apply text-muted-foreground line-through;
+}
+.prose-editor blockquote {
+  @apply border-l-2 pl-3 text-muted-foreground;
+}
+.prose-editor code {
+  @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+}
+.prose-editor pre {
+  @apply overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs;
+}
+.prose-editor pre code {
+  @apply bg-transparent p-0;
+}
+.prose-editor a {
+  @apply text-primary underline underline-offset-2;
+}
+.prose-editor hr {
+  @apply my-4;
+}
+.prose-editor table {
+  @apply w-full border-collapse text-sm;
+}
+.prose-editor th,
+.prose-editor td {
+  @apply border px-2 py-1 align-top;
+}
+.prose-editor th {
+  @apply bg-muted/50 text-left font-medium;
+}
+.prose-editor .selectedCell {
+  @apply bg-primary/10;
+}
+.prose-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-muted-foreground;
+}
+.prose-editor .mention {
+  @apply rounded-md bg-primary/10 px-1 py-0.5 font-medium text-primary;
+}
+.mention-popup {
+  @apply absolute z-50 grid min-w-44 gap-0.5 rounded-md border bg-card p-1 shadow-md;
+}
+.mention-item {
+  @apply w-full rounded px-2 py-1 text-left text-sm hover:bg-accent;
+}
+.mention-item-selected {
+  @apply bg-accent;
+}

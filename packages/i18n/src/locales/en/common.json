@@ -1,0 +1,109 @@
+{
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "logout": "Log out",
+    "copy": "Copy",
+    "copied": "Copied",
+    "revoke": "Revoke"
+  },
+  "nav": {
+    "myTasks": "My tasks",
+    "projects": "Projects",
+    "admin": "Administration",
+    "profile": "Profile"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "ru": "Русский"
+  },
+  "saved": "Saved",
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search issues and projects, or type a command…",
+    "empty": "Nothing found",
+    "issues": "Issues",
+    "actions": "Actions",
+    "toggleTheme": "Toggle dark mode",
+    "hint": "Search",
+    "recent": "Recent",
+    "navigate": "Navigate",
+    "pages": "Pages",
+    "reports": "Reports",
+    "sprints": "Sprints"
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search issues, projects and documents…",
+    "prompt": "Type to search",
+    "issues": "Issues",
+    "projects": "Projects",
+    "empty": "Nothing found",
+    "pages": "Pages"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications",
+    "all": "All notifications",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "unreadOnly": "Unread only",
+    "loadMore": "Load more",
+    "tabs": {
+      "all": "All",
+      "mentions": "Mentions",
+      "comments": "Comments",
+      "assigned": "Assigned",
+      "updates": "Updates"
+    },
+    "types": {
+      "mention": "mentioned you in",
+      "comment": "commented on",
+      "assigned": "assigned you to",
+      "issue.updated": "updated"
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "palette": "Command palette",
+    "search": "Search",
+    "create": "Create issue",
+    "nextPrev": "Next / previous issue",
+    "close": "Close",
+    "help": "This help"
+  },
+  "editor": {
+    "saving": "Saving…",
+    "conflict": "This document was changed by someone else. Reload to see the latest version — your unsaved edits will be lost.",
+    "reload": "Reload",
+    "link": "Link",
+    "linkUrl": "https://example.com or /path",
+    "linkApply": "Apply",
+    "linkRemove": "Remove link"
+  },
+  "docblocks": {
+    "embed": "Embed view",
+    "pickView": "Choose a view to embed",
+    "noViews": "No views in this project yet",
+    "openView": "Open view",
+    "viewUnavailable": "View unavailable",
+    "task": "Create task",
+    "taskTitle": "Task title",
+    "taskUnavailable": "Issue unavailable",
+    "more": "+{{count}} more",
+    "create": "Create",
+    "noIssues": "No issues"
+  },
+  "pageRef": {
+    "unavailable": "Page unavailable",
+    "searchHint": "Type to search pages",
+    "noResults": "No pages found"
+  }
+}

@@ -1,0 +1,72 @@
+name: Release
+
+# Publishes the multi-arch image to ghcr.io when a GitHub Release is published (from the
+# web UI or `gh release create`). A release created in the UI may create its tag without
+# a tag push event, so the published release itself is the trigger.
+#
+# Actions are pinned by major version tag, as is customary in workflows: unlike npm
+# dependencies there is no lockfile for actions, and the moving major tags are the trust
+# boundary the upstream publishers maintain.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write # push to ghcr.io
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract the version from the tag
+        id: version
+        # Fail fast on non-semver tags (vfoo): they must not produce images — the raw
+        # latest tag would otherwise still apply to them.
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+            echo "tag ${TAG} is not a semver version (expected v0.x.y), aborting" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # The flavor default would tag even prereleases as latest; instead latest
+          # is opt-in below and only for releases not marked as pre-release (v0.1.0
+          # gets it, a v0.2.0-rc.1 published as pre-release does not).
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,21 @@
+{
+  "statuses": {
+    "todo": "To Do",
+    "inProgress": "In Progress",
+    "inReview": "In Review",
+    "done": "Done"
+  },
+  "types": {
+    "epic": "Epic",
+    "task": "Task",
+    "story": "Story",
+    "bug": "Bug",
+    "subtask": "Subtask"
+  },
+  "views": {
+    "board": "Board",
+    "all": "All issues",
+    "backlog": "Backlog"
+  },
+  "sprint": "Sprint {{number}}"
+}

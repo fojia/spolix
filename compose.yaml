@@ -1,0 +1,189 @@
+# Production deployment: `cp .env.example .env`, edit, then either
+# `docker compose --profile bundled-db up -d` or set DATABASE_URL and run `docker compose up -d`.
+
+# Database and storage configuration shared by the app and the backup service,
+# so backups always read the same data the app writes.
+x-data-env: &data-env
+  DATABASE_URL: ${DATABASE_URL:-postgres://app:${POSTGRES_PASSWORD:-}@postgres:5432/app}
+  UPLOAD_DIR: /data/uploads
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-${S3_ENDPOINT:+true}}
+
+services:
+  app:
+    # `docker compose pull` fetches the prebuilt release image; `up --build` rebuilds
+    # from source and retags the same name. Pin SPOLIX_VERSION in .env to run a fixed version.
+    image: ${SPOLIX_IMAGE:-ghcr.io/fojia/spolix}:${SPOLIX_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      seaweedfs:
+        condition: service_healthy
+        required: false
+    environment:
+      <<: *data-env
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ATTACHMENT_MAX_MB: ${ATTACHMENT_MAX_MB:-25}
+      BACKUP_BEFORE_MIGRATION: ${BACKUP_BEFORE_MIGRATION:-false}
+      BACKUP_DIR: ${BACKUP_DIR:-/backups}
+      UPDATE_CHECK: ${UPDATE_CHECK:-true}
+      UPDATE_CHECK_REPO: ${UPDATE_CHECK_REPO:-fojia/spolix}
+      WEBHOOKS_ALLOW_PRIVATE_NETWORKS: ${WEBHOOKS_ALLOW_PRIVATE_NETWORKS:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-openid profile email}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      LDAP_URL: ${LDAP_URL:-}
+      LDAP_BIND_DN: ${LDAP_BIND_DN:-}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:-}
+      LDAP_SEARCH_BASE: ${LDAP_SEARCH_BASE:-}
+      LDAP_SEARCH_FILTER: ${LDAP_SEARCH_FILTER:-}
+      LDAP_EMAIL_ATTRIBUTE: ${LDAP_EMAIL_ATTRIBUTE:-mail}
+      LDAP_NAME_ATTRIBUTE: ${LDAP_NAME_ATTRIBUTE:-cn}
+      LDAP_START_TLS: ${LDAP_START_TLS:-false}
+      LDAP_TLS_REJECT_UNAUTHORIZED: ${LDAP_TLS_REJECT_UNAUTHORIZED:-true}
+      LDAP_TIMEOUT_MS: ${LDAP_TIMEOUT_MS:-5000}
+    volumes:
+      - uploads:/data/uploads
+      - backups:/backups
+    ports:
+      - '${APP_PORT:-8080}:8080'
+
+  # Optional daily backups. Enable with `--profile backup`; writes timestamped
+  # directories to the backups volume and prunes all but the newest BACKUP_KEEP.
+  backup:
+    profiles: ['backup']
+    # Same image as the app service, so one pull serves both.
+    image: ${SPOLIX_IMAGE:-ghcr.io/fojia/spolix}:${SPOLIX_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      seaweedfs:
+        condition: service_healthy
+        required: false
+    environment:
+      <<: *data-env
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - uploads:/data/uploads
+      - backups:/backups
+    # The image healthcheck probes the app HTTP port, which this service never opens.
+    healthcheck:
+      disable: true
+    entrypoint: ['sh', '-c']
+    command:
+      - |
+        echo "backup: starting daily backup loop (keep newest $${BACKUP_KEEP:-7})"
+        while true; do
+          dest="/backups/$$(date -u +%Y-%m-%dT%H-%M-%SZ)"
+          tmp=/backups/.in-progress
+          rm -rf "$$tmp"
+          if node /app/dist/cli.js backup --out "$$tmp"; then
+            mv "$$tmp" "$$dest"
+            echo "backup: completed $$dest"
+          else
+            echo "backup: backup failed, retrying tomorrow" >&2
+            rm -rf "$$tmp"
+          fi
+          for dir in $$(ls -1d /backups/????-??-??T??-??-??Z/ 2>/dev/null | sort -r | tail -n "+$$(( $${BACKUP_KEEP:-7} + 1 ))"); do
+            echo "backup: pruning $$dir"
+            rm -rf "$$dir"
+          done
+          sleep 86400
+        done
+
+  postgres:
+    profiles: ['bundled-db']
+    image: postgres:17-alpine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: app
+      # The postgres image fails with a clear error when this is empty.
+      # POSTGRES_PASSWORD is only needed with the bundled-db profile.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Optional self-hosted S3-compatible storage. Enable with `--profile s3` and set
+  # STORAGE_DRIVER=s3, S3_ENDPOINT=http://seaweedfs:8333 and S3_BUCKET in .env.
+  seaweedfs:
+    profiles: ['s3']
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    # Collections are derived from buckets; keep headroom above the small default volume limit.
+    command: server -dir=/data -volume.max=100 -filer -s3 -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8333/status >/dev/null || exit 1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  # Optional HTTPS reverse proxy with automatic certificates (Let's Encrypt/ZeroSSL).
+  # Enable with `--profile caddy`, set DOMAIN=spolix.example.com in .env, point DNS at
+  # this host, and set APP_URL=https://spolix.example.com + TRUST_PROXY=true.
+  caddy:
+    profiles: ['caddy']
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      # Caddy fails to start with a clear error when this is empty.
+      DOMAIN: ${DOMAIN:-}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - '80:80'
+      - '443:443'
+
+# WARNING: `docker compose down -v` deletes these volumes and permanently destroys all data.
+# To store backups on a host path instead of a named volume, override the backups volume:
+#   volumes:
+#     backups:
+#       driver: local
+#       driver_opts:
+#         type: none
+#         o: bind
+#         device: /srv/spolix/backups
+volumes:
+  pgdata:
+  uploads:
+  backups:
+  seaweedfs-data:
+  caddy-data:
+  caddy-config:

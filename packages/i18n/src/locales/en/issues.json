@@ -1,0 +1,146 @@
+{
+  "new": "New issue",
+  "create": "Create",
+  "createAnother": "Create another",
+  "titlePlaceholder": "Issue title",
+  "quickAdd": "Add issue",
+  "descriptionPlaceholder": "Add a description…",
+  "fields": {
+    "project": "Project",
+    "title": "Title",
+    "type": "Type",
+    "status": "Status",
+    "priority": "Priority",
+    "assignee": "Assignee",
+    "reporter": "Reporter",
+    "sprint": "Sprint",
+    "parent": "Parent",
+    "epic": "Epic",
+    "estimate": "Estimate",
+    "dueDate": "Due date",
+    "labels": "Labels",
+    "createdAt": "Created",
+    "updatedAt": "Updated",
+    "key": "Key",
+    "checklist": "Checklist"
+  },
+  "priority": {
+    "none": "No priority",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "urgent": "Urgent"
+  },
+  "unassigned": "Unassigned",
+  "quickActions": "Quick actions",
+  "prevIssue": "Previous issue",
+  "nextIssue": "Next issue",
+  "none": "None",
+  "backlog": "Backlog",
+  "noParent": "No parent",
+  "unknownUser": "Unknown user",
+  "points": "{{count}} pt",
+  "children": "Child issues",
+  "subtasks": "Subtasks",
+  "addChild": "Add child issue",
+  "addSubtask": "Add subtask",
+  "links": {
+    "title": "Links",
+    "add": "Add link",
+    "targetKey": "Issue key, e.g. {{key}}-1",
+    "remove": "Remove link",
+    "blocks_outward": "blocks",
+    "blocks_inward": "is blocked by",
+    "relates_outward": "relates to",
+    "relates_inward": "relates to",
+    "duplicates_outward": "duplicates",
+    "duplicates_inward": "is duplicated by"
+  },
+  "comments": {
+    "title": "Comments",
+    "placeholder": "Write a comment…",
+    "submit": "Comment",
+    "edit": "Edit",
+    "delete": "Delete",
+    "edited": "edited",
+    "internal": "Internal",
+    "internalHint": "Visible to workspace members only — hidden from guests",
+    "empty": "No comments yet"
+  },
+  "activity": {
+    "title": "History",
+    "created": "{{actor}} created the issue",
+    "changed": "{{actor}} changed {{field}}: {{from}} → {{to}}",
+    "changedLabels": "{{actor}} changed labels",
+    "renamed": "{{actor}} renamed the issue",
+    "commented": "{{actor}} commented",
+    "linked": "{{actor}} added a link to {{target}}"
+  },
+  "tabs": {
+    "comments": "Comments",
+    "history": "History"
+  },
+  "delete": "Delete issue",
+  "deleteConfirm": "Delete {{key}}? Subtasks will be deleted too. This can't be undone.",
+  "copyLink": "Copy link",
+  "openFull": "Open in full page",
+  "close": "Close",
+  "saving": "Saving…",
+  "conflict": "The description was changed by someone else. Reload to see the latest version — your unsaved edits will be lost.",
+  "reload": "Reload",
+  "myTasks": {
+    "title": "My tasks",
+    "assigned": "Assigned",
+    "reported": "Reported",
+    "watching": "Watching",
+    "empty": {
+      "assigned": "Nothing assigned to you. Enjoy!",
+      "reported": "You haven't reported any open issues.",
+      "watching": "You're not watching any open issues."
+    }
+  },
+  "mention": {
+    "noResults": "No users found"
+  },
+  "watchers": {
+    "title": "Watchers",
+    "watch": "Watch",
+    "unwatch": "Stop watching",
+    "watching": "Watching"
+  },
+  "attachments": {
+    "title": "Attachments",
+    "upload": "Attach file",
+    "empty": "No attachments",
+    "delete": "Delete attachment",
+    "download": "Download"
+  },
+  "backlinks": {
+    "title": "Mentioned in",
+    "inDocument": "in document",
+    "inComment": "in comment",
+    "inPage": "in page"
+  },
+  "yes": "Yes",
+  "no": "No",
+  "duplicate": "Duplicate",
+  "cloneTitle": "Copy of {{title}}",
+  "pages": {
+    "title": "Pages",
+    "empty": "No pages yet. Link one or create a page for this issue.",
+    "link": "Link page",
+    "newPage": "New page",
+    "searchPlaceholder": "Search pages…",
+    "noResults": "No pages found",
+    "unlink": "Remove link",
+    "linked": "Linked",
+    "mentionedHere": "Mentioned here",
+    "mentionsThis": "Mentions this issue"
+  },
+  "checklist": "Checklist: {{done}} of {{total}} done",
+  "inspector": "Properties panel",
+  "addProperty": "Property",
+  "addPropertyMenu": "Add property",
+  "addLabel": "Add label",
+  "breadcrumbs": "Breadcrumbs"
+}

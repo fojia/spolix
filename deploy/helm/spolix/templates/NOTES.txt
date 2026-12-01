@@ -1,0 +1,21 @@
+{{- $secretName := include "app.dbSecretName" . -}}
+{{- if not .Values.database.existingSecret }}
+{{- if not .Values.database.url }}
+WARNING: no database configured — set database.url or database.existingSecret, or provide DATABASE_URL via extraEnv.
+{{- end }}
+{{- end }}
+{{ .Chart.Name }} {{ .Chart.AppVersion }} deployed as {{ include "app.fullname" . }}.
+
+{{- if and (gt (int .Values.replicaCount) 1) (ne .Values.storage.driver "s3") }}
+WARNING: replicaCount is greater than 1 but storage.driver is not s3. Multiple replicas require shared S3 object storage; the default uploads PVC is ReadWriteOnce.
+{{- end }}
+
+First run: open the app and complete the setup wizard (admin account).
+
+Useful commands:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "app.fullname" . }} 8080:{{ .Values.service.port }}
+  kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "app.fullname" . }} -- node /app/dist/cli.js backup --out /tmp/backup
+{{- if .Values.backup.enabled }}
+Scheduled backups are enabled ({{ .Values.backup.schedule }}, keep {{ .Values.backup.keep }}).
+With local attachment storage and a ReadWriteOnce uploads volume the backup pod must run on the same node as the app; use S3 or a ReadWriteMany uploads volume for multi-node clusters.
+{{- end }}
