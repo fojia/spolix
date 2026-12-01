@@ -1,0 +1,230 @@
+apps/server/test/tokens-webhooks.test.ts
+  s_95edb1b2538d8e::t_4554db97e552a1 1-161
+apps/server/test/projects.test.ts
+  s_95edb1b2538d8e::t_9016cae08f59c5 1-152
+e2e/tests/scrum.spec.ts
+  s_95edb1b2538d8e::t_15df0c02eac6cb 1-215
+e2e/tests/sprints-reports.spec.ts
+  s_95edb1b2538d8e::t_a376af704ec1bb 1-51
+apps/web/src/features/hooks-and-realtime.test.ts
+  s_95edb1b2538d8e::t_8931c3db5ca1f2 1-171
+packages/i18n/src/locales/en/views.json
+  s_95edb1b2538d8e::t_e24da63beea803 1-118
+apps/server/src/lib/notify.ts
+  s_95edb1b2538d8e::t_9fab070349a0cc 1-434
+packages/i18n/src/locales/ru/views.json
+  s_95edb1b2538d8e::t_4dda15a3c7fbf7 1-122
+apps/server/src/lib/tokens.ts
+  s_95edb1b2538d8e::t_9c2264bdfb412a 1-27
+CHANGELOG.md
+  s_95edb1b2538d8e::t_72c169a6359256 1-43
+packages/i18n/src/locales/ru/admin.json
+  s_95edb1b2538d8e::t_b0acb54bf82979 1-37
+apps/server/test/auth.test.ts
+  s_95edb1b2538d8e::t_cf1da68e62e1b8 1-268
+packages/i18n/src/locales/en/auth.json
+  s_95edb1b2538d8e::t_6268f33a581e29 1-46
+apps/web/src/features/projects/projects-page.tsx
+  s_95edb1b2538d8e::t_fd67e91af1e336 1-67
+packages/i18n/src/locales/en/issues.json
+  s_95edb1b2538d8e::t_036604975187b7 1-146
+apps/server/src/db/schema.ts
+  s_95edb1b2538d8e::t_6462c7bc0074db 1-561
+apps/server/drizzle/meta/_journal.json
+  s_95edb1b2538d8e::t_f10c27a03a1ad0 1-104
+apps/server/test/views.test.ts
+  s_95edb1b2538d8e::t_a651e66f62cbf6 1-366
+apps/server/test/migrations.test.ts
+  s_95edb1b2538d8e::t_5fa7cc16a68cb3 1-190
+deploy/helm/spolix/templates/backup-pvc.yaml
+  s_95edb1b2538d8e::t_9d861f70d1dad1 1-17
+apps/server/src/modules/collab.ts
+  s_95edb1b2538d8e::t_05941a98367399 1-38
+apps/server/src/app.ts
+  s_95edb1b2538d8e::t_aeb4332b8d8b01 1-224
+.env.example
+  s_95edb1b2538d8e::t_9ec046ba462d39 1-115
+apps/server/test/lib-behavior.test.ts
+  s_95edb1b2538d8e::t_d25d8c12df6bcb 1-94
+packages/i18n/src/locales/ru/templates.json
+  s_95edb1b2538d8e::t_a271b353345b97 1-21
+apps/server/test/email-smtp.test.ts
+  s_95edb1b2538d8e::t_9acdf75934be6e 1-177
+apps/server/test/collab-ws.test.ts
+  s_95edb1b2538d8e::t_b994fe24fbd045 1-105
+packages/i18n/src/locales/en/templates.json
+  s_95edb1b2538d8e::t_89d10a8dbb680a 1-21
+apps/server/src/lib/errors.ts
+  s_95edb1b2538d8e::t_a432352f588041 1-40
+packages/shared/src/domain.ts
+  s_95edb1b2538d8e::t_29b7862143d3cf 1-806
+apps/web/src/features/projects/project-settings.tsx
+  s_95edb1b2538d8e::t_9985e595db5293 1-1225
+deploy/helm/spolix/templates/NOTES.txt
+  s_95edb1b2538d8e::t_961f4aac7ffc8a 1-21
+packages/i18n/src/locales/ru/issues.json
+  s_95edb1b2538d8e::t_81b9816d3206dd 1-146
+e2e/tests/views.spec.ts
+  s_95edb1b2538d8e::t_d3d31bbec3835c 1-181
+apps/server/src/modules/oidc.ts
+  s_95edb1b2538d8e::t_1e0064d92f1cc9 1-99
+apps/server/drizzle/0013_internal_comments.sql
+  s_95edb1b2538d8e::t_25ac2db1605599 1
+apps/web/src/routes/login.tsx
+  s_95edb1b2538d8e::t_59b96b055ed410 1-79
+apps/web/src/features/issues/issue-discussion.tsx
+  s_95edb1b2538d8e::t_8209298349432a 1-328
+.gitignore
+  s_95edb1b2538d8e::t_f62ad4f77e2c31 1-9
+turbo.json
+  s_95edb1b2538d8e::t_b0173bc835234e 1-17
+apps/server/src/index.ts
+  s_95edb1b2538d8e::t_3b0a5917c81cc7 1-62
+packages/shared/package.json
+  s_95edb1b2538d8e::t_ec82d95f5dd102 1-16
+.github/workflows/ci.yml
+  s_95edb1b2538d8e::t_a0418de6fcf40c 1-108
+e2e/tests/wiki-errors.spec.ts
+  s_95edb1b2538d8e::t_19fca96ab2fb61 1-43
+pnpm-lock.yaml
+  s_95edb1b2538d8e::t_bff96284a4d032 1-6564
+apps/server/src/modules/issues.ts
+  s_95edb1b2538d8e::t_298872f9d22988 1-849
+deploy/helm/spolix/values.yaml
+  s_95edb1b2538d8e::t_ea55a4cf410be9 1-155
+packages/shared/vitest.config.ts
+  s_95edb1b2538d8e::t_71fa8d47eb965f 1-13
+apps/server/src/lib/templates.ts
+  s_95edb1b2538d8e::t_8839b5cdb51ce2 1-157
+deploy/helm/spolix/templates/servicemonitor.yaml
+  s_95edb1b2538d8e::t_b63f9007c86799 1-20
+apps/server/src/modules/realtime.ts
+  s_95edb1b2538d8e::t_c6dff68e38fe6f 1-67
+apps/server/src/lib/ssrf.ts
+  s_95edb1b2538d8e::t_b7b30fbad9226d 1-193
+apps/web/src/features/views/layouts.tsx
+  s_95edb1b2538d8e::t_0c9c31d7b813c6 1-430
+apps/web/src/components/ui/dialog.tsx
+  s_95edb1b2538d8e::t_9cc4d39de221fe 1-61
+README.md
+  s_95edb1b2538d8e::t_b14d6bad4c5fd9 1-378
+  s_95edb1b2538d8e::t_da726e98dd84e2 379-391
+apps/web/src/routes/admin.tsx
+  s_95edb1b2538d8e::t_322e9bcc174b94 1-359
+apps/server/test/internal-comments.test.ts
+  s_95edb1b2538d8e::t_cb5025731ce499 1-167
+packages/i18n/src/locales/ru/projects.json
+  s_95edb1b2538d8e::t_2d2d794c482e58 1-135
+package.json
+  s_95edb1b2538d8e::t_09dd133d168d24 1-36
+apps/server/src/lib/dto.ts
+  s_95edb1b2538d8e::t_cbd530eaf6bc31 1-94
+apps/web/src/features/pages/use-create-page.ts
+  s_95edb1b2538d8e::t_32f6144c3fab96 1-33
+apps/web/vite.config.ts
+  s_95edb1b2538d8e::t_6193c8b178db90 1-14
+deploy/helm/spolix/templates/_helpers.tpl
+  s_95edb1b2538d8e::t_63091d9157fd96 1-178
+apps/server/test/cli.test.ts
+  s_95edb1b2538d8e::t_cabb23914dc51a 1-187
+apps/server/src/lib/provisioning.ts
+  s_95edb1b2538d8e::t_b496afbf78daf9 1-25
+apps/server/test/backup.test.ts
+  s_95edb1b2538d8e::t_c715959010cbe8 1-168
+packages/i18n/src/locales/ru/errors.json
+  s_95edb1b2538d8e::t_1b2379b275343d 1-28
+e2e/tests/project-settings.spec.ts
+  s_95edb1b2538d8e::t_bb7c1db122fe10 1-229
+apps/server/vitest.config.ts
+  s_95edb1b2538d8e::t_efd825c7c08db1 1-22
+apps/web/vitest.config.ts
+  s_95edb1b2538d8e::t_d61c2143ab6ab1 1-17
+apps/server/src/modules/pages.ts
+  s_95edb1b2538d8e::t_39c7256c388714 1-325
+apps/server/test/realtime.test.ts
+  s_95edb1b2538d8e::t_a9913d3a797cd9 1-85
+packages/shared/src/errors.ts
+  s_95edb1b2538d8e::t_df8b7ab721b838 1-37
+apps/server/src/lib/webhooks.ts
+  s_95edb1b2538d8e::t_494cb4ebd807d5 1-105
+packages/i18n/src/locales/en/projects.json
+  s_95edb1b2538d8e::t_d7a7b821cc6e1a 1-135
+apps/web/src/lib/queries.ts
+  s_95edb1b2538d8e::t_f024d40fe111ee 1-193
+e2e/tests/notifications-search.spec.ts
+  s_95edb1b2538d8e::t_1ebd0b612f8948 1-76
+apps/server/drizzle/0012_spolix_defaults.sql
+  s_95edb1b2538d8e::t_ef1fd7329c2741 1-10
+apps/server/package.json
+  s_95edb1b2538d8e::t_5e6234fd10cbed 1-63
+packages/i18n/src/locales/ru/auth.json
+  s_95edb1b2538d8e::t_da4b0bb94291b0 1-46
+apps/server/test/metrics.test.ts
+  s_95edb1b2538d8e::t_376965553d5234 1-56
+packages/i18n/vitest.config.ts
+  s_95edb1b2538d8e::t_65ea8a0a0e7362 1-13
+deploy/helm/spolix/templates/secrets.yaml
+  s_95edb1b2538d8e::t_fef9851831cfed 1-34
+packages/i18n/src/locales/en/errors.json
+  s_95edb1b2538d8e::t_c45194ff04fd2b 1-28
+apps/web/src/features/views/view-page.tsx
+  s_95edb1b2538d8e::t_d13c361e672913 1-971
+apps/web/src/features/unit-logic.test.ts
+  s_95edb1b2538d8e::t_88fc77a2ca1078 1-186
+packages/shared/src/schemas.ts
+  s_95edb1b2538d8e::t_888057af756e9c 1-109
+apps/server/drizzle/meta/0013_snapshot.json
+  s_95edb1b2538d8e::t_ca77756fc47bca 1-3194
+apps/server/test/import.test.ts
+  s_95edb1b2538d8e::t_720a4d6cb8224e 1-139
+apps/web/src/lib/recent-issues.ts
+  s_95edb1b2538d8e::t_f526c6eb39fab3 1-30
+apps/web/package.json
+  s_95edb1b2538d8e::t_e3abf00e64548d 1-57
+apps/server/src/cli.ts
+  s_95edb1b2538d8e::t_37381f8dd7abb9 1-238
+packages/i18n/package.json
+  s_95edb1b2538d8e::t_cab458e3da535a 1-16
+AGENTS.md
+  s_95edb1b2538d8e::t_cc33c4aa390db0 1-29
+e2e/tests/admin-profile.spec.ts
+  s_95edb1b2538d8e::t_d4b3d2d69138b8 1-105
+e2e/tests/guest.spec.ts
+  s_95edb1b2538d8e::t_d3bbc45946a571 1-58
+apps/web/src/features/theme-and-doc-link.test.ts
+  s_95edb1b2538d8e::t_aa6e63fb8996e0 1-60
+deploy/helm/spolix/templates/deployment.yaml
+  s_95edb1b2538d8e::t_71c48663ac8af6 1-79
+e2e/tests/issue-drawer.spec.ts
+  s_95edb1b2538d8e::t_c78c7b1e72a48e 1-114
+packages/i18n/src/locales/en/admin.json
+  s_95edb1b2538d8e::t_55e5fa06566984 1-37
+apps/server/test/oidc.test.ts
+  s_95edb1b2538d8e::t_595f026902f712 1-301
+e2e/tests/fixtures.ts
+  s_95edb1b2538d8e::t_e97499201e223a 1-86
+.github/workflows/release.yml
+  s_95edb1b2538d8e::t_dd19796c4be6b9 1-72
+RELEASING.md
+  s_95edb1b2538d8e::t_36664bdd51b3de 1-46
+SECURITY.md
+  s_95edb1b2538d8e::t_2971a21fc5f495 1-15
+UPGRADING.md
+  s_95edb1b2538d8e::t_76cfff01b9a804 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52263fbac7aebdf878bfddd3dfe64302865643ff",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
