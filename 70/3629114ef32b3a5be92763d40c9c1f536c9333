@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_95edb1b2538d8e::t_ba9744848c3ec8 42-44,64-65,101-103
+.github/workflows/release.yml
+  s_95edb1b2538d8e::t_0543f00f02aba8 23,39-40,42,48,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "703629114ef32b3a5be92763d40c9c1f536c9333",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
