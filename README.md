@@ -7,6 +7,25 @@ Independent, self-hosted work management for small teams: issues, boards, sprint
 
 Spolix is software you run yourself: there is no SaaS and no telemetry. The only outbound request it makes on its own is the daily release check, which can be disabled with `UPDATE_CHECK=false`.
 
+## Screenshots
+
+<p align="center">
+  <img src=".github/screenshots/01-board.png" alt="Kanban board grouped by status" width="49%" />
+  <img src=".github/screenshots/08-board-dark.png" alt="The same board in the dark theme" width="49%" />
+</p>
+<p align="center">
+  <img src=".github/screenshots/03-backlog.png" alt="Scrum backlog with the active sprint" width="49%" />
+  <img src=".github/screenshots/02-table.png" alt="Table view with bulk editing" width="49%" />
+</p>
+<p align="center">
+  <img src=".github/screenshots/04-issue.png" alt="Issue with rich-text description, subtasks and comments" width="49%" />
+  <img src=".github/screenshots/06-wiki.png" alt="Project wiki pages" width="49%" />
+</p>
+<p align="center">
+  <img src=".github/screenshots/05-reports.png" alt="Velocity and cumulative flow reports" width="49%" />
+  <img src=".github/screenshots/07-burndown.png" alt="Sprint burndown chart" width="49%" />
+</p>
+
 ## Features
 
 - **Issues as documents.** Every issue has typed properties (status, assignee, priority, estimate,
