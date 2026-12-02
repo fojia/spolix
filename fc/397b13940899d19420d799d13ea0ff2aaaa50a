@@ -1,0 +1,14 @@
+README.md
+  h_a54a62372b3209 10-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc397b13940899d19420d799d13ea0ff2aaaa50a",
+  "prompts": {},
+  "humans": {
+    "h_a54a62372b3209": {
+      "author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
