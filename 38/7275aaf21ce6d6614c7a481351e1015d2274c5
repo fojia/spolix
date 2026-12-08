@@ -1,0 +1,37 @@
+.idea/inspectionProfiles/Project_Default.xml
+  s_c953b5398aa131::t_a3e9e99a2f76b8 1-6
+.idea/prettier.xml
+  s_c953b5398aa131::t_ff819b26684d5a 1-6
+ADMIN.md
+  s_95edb1b2538d8e::t_86958e7c79e5a8 1-356
+README.md
+  s_95edb1b2538d8e::t_65d435abf68dfe 4,7,9-10,12-15,17,19-25,27,29-43,45,47,49,51,53,55,57-58,60,63-65,68,70-71,73,76,79-82,84,86,88,90-96,98,124-129,137-139
+RELEASING.md
+  s_95edb1b2538d8e::t_47e0c51f5ac2be 45
+UPGRADING.md
+  s_95edb1b2538d8e::t_93884c02ccef01 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "387275aaf21ce6d6614c7a481351e1015d2274c5",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    },
+    "s_c953b5398aa131": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "eb5a9d10-4cf8-4093-b6e2-a39220a063a3",
+        "model": "headless"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
