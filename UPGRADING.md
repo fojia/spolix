@@ -44,11 +44,13 @@ there is a short downtime while the pod restarts.
 
 ## Breaking changes by version
 
-### Unreleased
+### 0.2.0
 
 After upgrading, run `storage-gc` once (`docker compose exec app node /app/dist/cli.js storage-gc`,
 then repeat with `--yes`) to remove orphaned attachment files left by earlier versions. The
-`integer_estimates` migration rounds fractional story-point estimates up to whole numbers.
+`integer_estimates` migration rounds fractional story-point estimates up to whole numbers. API
+clients that check the response to an oversized attachment upload should expect
+`413 PAYLOAD_TOO_LARGE` instead of `400 VALIDATION_ERROR`.
 
 ### 0.1.0
 

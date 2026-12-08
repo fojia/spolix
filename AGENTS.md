@@ -18,9 +18,10 @@
   `PLAYWRIGHT_CHANNEL=chrome pnpm e2e` to run with the installed Google Chrome.
 - After changing `apps/server/src/db/schema.ts` run `pnpm db:generate --name <short_name>`; never edit applied migrations.
 - Ops CLI: `pnpm --filter @app/server cli backup|restore|reset-password|storage-migrate|storage-gc` (prod: `node dist/cli.js`). Helm chart: `deploy/helm/spolix`.
-- Releases: pushing a `v*` tag runs `.github/workflows/release.yml` — multi-arch image to ghcr.io plus a GitHub Release
-  (checklist in `RELEASING.md`, upgrade notes in `UPGRADING.md`). The version is baked into the image via the `APP_VERSION`
-  build-arg and reported by `/api/v1/health`; the admin update check lives in `apps/server/src/lib/update-check.ts`.
+- Releases: publishing a GitHub Release (UI or `gh release create`) runs `.github/workflows/release.yml` — multi-arch
+  image to ghcr.io; a plain `v*` tag push does not trigger it (checklist in `RELEASING.md`, upgrade notes in
+  `UPGRADING.md`). The version is baked into the image via the `APP_VERSION` build-arg and reported by
+  `/api/v1/health`; the admin update check lives in `apps/server/src/lib/update-check.ts`.
 - Backup logic lives in `apps/server/src/lib/backup.ts` (transactional snapshot); cli is a thin wrapper.
   Migrations are serialized by a PostgreSQL advisory lock in `runMigrations`; `BACKUP_BEFORE_MIGRATION=true`
   writes a pre-migration backup at startup. Scheduled backups: `docker compose --profile backup up -d`.

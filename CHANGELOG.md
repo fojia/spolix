@@ -10,6 +10,8 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Security
 
 - State-changing API requests from a foreign Origin are rejected.
@@ -18,6 +20,7 @@ in [UPGRADING.md](UPGRADING.md).
 
 - Archived projects are read-only and excluded from search.
 - Estimates are whole story points; existing fractional values are rounded up during migration.
+- Oversized attachment uploads are rejected with `413 PAYLOAD_TOO_LARGE` instead of `400 VALIDATION_ERROR`.
 
 ### Added
 
@@ -61,5 +64,6 @@ First public release.
 - Webhook events `comment.updated` and `comment.deleted`.
 - Bundled third-party license file in the web build.
 
-[Unreleased]: https://github.com/fojia/spolix/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fojia/spolix/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/fojia/spolix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fojia/spolix/releases/tag/v0.1.0
