@@ -6,7 +6,7 @@ import { deleteConfirmMessage, descendantCount, subtreeIds } from './pages/move-
 import { pageTemplates } from './pages/templates.ts';
 import { patchForGroup } from './views/groups.tsx';
 import { customValueText, isOverdue } from './views/issue-items.tsx';
-import type { ProjectContext } from './projects/use-project.ts';
+import { projectCanWrite, type ProjectContext } from './projects/use-project.ts';
 import { api, ApiError, uploadFile } from '@/lib/api.ts';
 import { keepViewResultForSameGroupBy } from '@/lib/queries.ts';
 import { parseDocLink } from '@/lib/doc-links.ts';
@@ -16,6 +16,15 @@ import { cn } from '@/lib/utils.ts';
 function page(id: string, parentId: string | null, title = id): Page {
   return { id, parentId, title } as Page;
 }
+
+describe('project write access', () => {
+  it('is disabled for viewers and archived projects', () => {
+    expect(projectCanWrite({ myRole: 'admin', archivedAt: null })).toBe(true);
+    expect(projectCanWrite({ myRole: 'member', archivedAt: null })).toBe(true);
+    expect(projectCanWrite({ myRole: 'viewer', archivedAt: null })).toBe(false);
+    expect(projectCanWrite({ myRole: 'admin', archivedAt: '2026-01-01T00:00:00.000Z' })).toBe(false);
+  });
+});
 
 describe('document links', () => {
   it('classifies internal wiki and issue links', () => {

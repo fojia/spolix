@@ -1,20 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createCollabServer } from '../lib/collab.ts';
-import { originMatchesHost } from '../lib/ws-origin.ts';
+import { originAllowed } from '../lib/origin.ts';
 
 /**
  * WebSocket endpoint for Hocuspocus collaborative editing.
  * Auth happens in the `onAuthenticate` hook (session cookie forwarded as request headers).
  */
 export const collabRoutes: FastifyPluginAsync = async (app) => {
-  const hocuspocus = createCollabServer(app);
-
   app.get('/collab', { websocket: true }, (socket, request) => {
     if (!request.auth?.user) {
       socket.close(4401, 'UNAUTHORIZED');
       return;
     }
-    if (!originMatchesHost(request)) {
+    if (!originAllowed(request, app.config)) {
       socket.close(4403, 'FORBIDDEN');
       return;
     }
@@ -24,7 +21,7 @@ export const collabRoutes: FastifyPluginAsync = async (app) => {
       else if (value) headers.set(name, value);
     }
     const req = new Request(`http://localhost${request.raw.url}`, { headers });
-    const connection = hocuspocus.handleConnection(socket, req);
+    const connection = app.collab.handleConnection(socket, req);
     app.metrics.websocketConnections.inc({ endpoint: 'collab' });
     const ping = setInterval(() => socket.ping(), 20_000);
     socket.on('message', (data: Buffer) => connection.handleMessage(new Uint8Array(data)));

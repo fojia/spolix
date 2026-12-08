@@ -44,6 +44,12 @@ there is a short downtime while the pod restarts.
 
 ## Breaking changes by version
 
+### Unreleased
+
+After upgrading, run `storage-gc` once (`docker compose exec app node /app/dist/cli.js storage-gc`,
+then repeat with `--yes`) to remove orphaned attachment files left by earlier versions. The
+`integer_estimates` migration rounds fractional story-point estimates up to whole numbers.
+
 ### 0.1.0
 
 First release — nothing to migrate. Breaking changes and required manual steps of later

@@ -140,7 +140,8 @@ describe('ops CLI', () => {
       expect(restore.code).toBe(0);
       expect(restore.stderr).toBe('');
       expect(restore.stdout).toContain('Restore complete');
-      expect(await readFile(join(uploads, 'nested/file.txt'), 'utf8')).toBe('cli attachment');
+      // The scratch database has no attachment row for this object, so backups no longer copy it.
+      await expect(readFile(join(uploads, 'nested/file.txt'), 'utf8')).rejects.toThrow();
 
       const { pool: verify } = createDb(databaseUrl);
       const { rows } = await verify.query(`select name from users where email = 'cli@example.com'`);

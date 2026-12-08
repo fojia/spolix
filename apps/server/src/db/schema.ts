@@ -278,7 +278,7 @@ export const issues = pgTable(
     assigneeId: uuid().references(() => users.id, { onDelete: 'set null' }),
     reporterId: uuid().references(() => users.id, { onDelete: 'set null' }),
     priority: text({ enum: PRIORITIES }).notNull().default('none'),
-    estimate: doublePrecision(),
+    estimate: integer(),
     rank: rankText().notNull(),
     title: text().notNull(),
     searchVector: tsvector(),

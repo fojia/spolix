@@ -10,6 +10,7 @@ import {
   MIGRATION_ADVISORY_LOCK_KEY,
   runMigrations,
 } from '../src/db/client.ts';
+import { attachments } from '../src/db/schema.ts';
 import {
   backupDatabase,
   backupToDirectory,
@@ -20,7 +21,7 @@ import { createStorage } from '../src/lib/storage.ts';
 import { TEST_DATABASE_URL } from './env.ts';
 import { client, createProject, setupWorkspace, useTestApp } from './helpers.ts';
 
-const { app, uploadDir } = await useTestApp();
+const { app, db, uploadDir } = await useTestApp();
 
 function testConfig(env: NodeJS.ProcessEnv = {}) {
   return loadConfig({ DATABASE_URL: TEST_DATABASE_URL, NODE_ENV: 'test', ...env });
@@ -84,9 +85,21 @@ describe('backup', () => {
 
   it('writes table rows and uploads that match the database contents', async () => {
     const cookie = await setupWorkspace(app);
-    await createProject(client(app, cookie), 'BKU', 'kanban');
+    const api = client(app, cookie);
+    await createProject(api, 'BKU', 'kanban');
+    const issue = await api.ok('POST', '/projects/BKU/issues', { title: 'Backed up' });
+    const me = await api.ok('GET', '/auth/me');
+    await db.insert(attachments).values({
+      issueId: issue.id,
+      uploaderId: me.user.id,
+      filename: 'object.bin',
+      contentType: 'application/octet-stream',
+      size: 16,
+      storageKey: 'nested/object.bin',
+    });
     await mkdir(join(uploadDir, 'nested'), { recursive: true });
     await writeFile(join(uploadDir, 'nested/object.bin'), 'attachment-bytes');
+    await writeFile(join(uploadDir, 'nested/orphan.bin'), 'orphan-bytes');
 
     const outDir = await mkdtemp(join(tmpdir(), 'backup-contents-'));
     await backupToDirectory(testConfig({ UPLOAD_DIR: uploadDir }), outDir);
@@ -104,6 +117,7 @@ describe('backup', () => {
     expect(JSON.parse(projects[0]!).key).toBe('BKU');
 
     expect(await readFile(join(outDir, 'uploads/nested/object.bin'), 'utf8')).toBe('attachment-bytes');
+    await expect(readFile(join(outDir, 'uploads/nested/orphan.bin'), 'utf8')).rejects.toThrow();
     // The drizzle migration journal is part of the dump; restore skips it on purpose.
     expect(manifest.tables['drizzle.__drizzle_migrations'].rows).toBeGreaterThan(0);
   });

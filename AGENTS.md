@@ -17,7 +17,7 @@
 - E2E: `pnpm e2e` (needs dev DB running). Locally without downloaded Playwright browsers use
   `PLAYWRIGHT_CHANNEL=chrome pnpm e2e` to run with the installed Google Chrome.
 - After changing `apps/server/src/db/schema.ts` run `pnpm db:generate --name <short_name>`; never edit applied migrations.
-- Ops CLI: `pnpm --filter @app/server cli backup|restore|reset-password|storage-migrate` (prod: `node dist/cli.js`). Helm chart: `deploy/helm/spolix`.
+- Ops CLI: `pnpm --filter @app/server cli backup|restore|reset-password|storage-migrate|storage-gc` (prod: `node dist/cli.js`). Helm chart: `deploy/helm/spolix`.
 - Releases: pushing a `v*` tag runs `.github/workflows/release.yml` — multi-arch image to ghcr.io plus a GitHub Release
   (checklist in `RELEASING.md`, upgrade notes in `UPGRADING.md`). The version is baked into the image via the `APP_VERSION`
   build-arg and reported by `/api/v1/health`; the admin update check lives in `apps/server/src/lib/update-check.ts`.

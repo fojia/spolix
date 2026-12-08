@@ -16,11 +16,14 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Config } from '../config.ts';
 
+export type StorageObject = { key: string; modifiedAt: Date };
+
 export interface Storage {
   put(key: string, stream: Readable, sizeHint?: number): Promise<void>;
   get(key: string): Promise<Readable>;
   delete(key: string): Promise<void>;
   list(prefix?: string): Promise<string[]>;
+  listObjects(prefix?: string): Promise<StorageObject[]>;
   exists(key: string): Promise<boolean>;
   close?(): void | Promise<void>;
 }
@@ -56,8 +59,14 @@ class LocalStorage implements Storage {
   }
 
   async list(prefix = '') {
-    const keys = await this.walk(this.root, '');
-    return keys.filter((key) => key.startsWith(prefix)).sort();
+    return (await this.listObjects(prefix)).map((object) => object.key);
+  }
+
+  async listObjects(prefix = '') {
+    const objects = await this.walk(this.root, '');
+    return objects
+      .filter((object) => object.key.startsWith(prefix))
+      .sort((a, b) => a.key.localeCompare(b.key));
   }
 
   async exists(key: string) {
@@ -69,7 +78,7 @@ class LocalStorage implements Storage {
     }
   }
 
-  private async walk(dir: string, prefix: string): Promise<string[]> {
+  private async walk(dir: string, prefix: string): Promise<StorageObject[]> {
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -77,16 +86,17 @@ class LocalStorage implements Storage {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
-    const keys: string[] = [];
+    const objects: StorageObject[] = [];
     for (const entry of entries) {
       const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        keys.push(...(await this.walk(join(dir, entry.name), key)));
+        objects.push(...(await this.walk(path, key)));
       } else if (entry.isFile()) {
-        keys.push(key);
+        objects.push({ key, modifiedAt: (await stat(path)).mtime });
       }
     }
-    return keys;
+    return objects;
   }
 }
 
@@ -104,6 +114,12 @@ function isMissingBucket(error: unknown) {
 
 function isMissingObject(error: unknown) {
   return errorStatus(error) === 404 || ['NotFound', 'NoSuchKey'].includes(errorName(error));
+}
+
+/** Whether an error means the requested object is absent from storage. */
+export function isMissingStorageObjectError(error: unknown) {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  return ['ENOENT', 'ENOTDIR'].includes(code ?? '') || isMissingObject(error);
 }
 
 class S3Storage implements Storage {
@@ -175,7 +191,11 @@ class S3Storage implements Storage {
   }
 
   async list(prefix = '') {
-    const keys: string[] = [];
+    return (await this.listObjects(prefix)).map((object) => object.key);
+  }
+
+  async listObjects(prefix = '') {
+    const objects: StorageObject[] = [];
     let continuationToken: string | undefined;
     do {
       const response = await this.client.send(
@@ -185,10 +205,14 @@ class S3Storage implements Storage {
           ContinuationToken: continuationToken,
         }),
       );
-      keys.push(...(response.Contents ?? []).flatMap((object) => (object.Key ? [object.Key] : [])));
+      objects.push(
+        ...(response.Contents ?? []).flatMap((object) =>
+          object.Key ? [{ key: object.Key, modifiedAt: object.LastModified ?? new Date(0) }] : [],
+        ),
+      );
       continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
     } while (continuationToken);
-    return keys.sort();
+    return objects.sort((a, b) => a.key.localeCompare(b.key));
   }
 
   async exists(key: string) {
@@ -203,6 +227,18 @@ class S3Storage implements Storage {
 
   close() {
     this.client.destroy();
+  }
+}
+
+/** Deletes stored objects best-effort and reports individual failures. */
+export async function deleteStoredObjects(
+  storage: Storage,
+  keys: string[],
+  onFailure: (key: string, error: unknown) => void,
+) {
+  const results = await Promise.allSettled(keys.map((key) => storage.delete(key)));
+  for (const [index, result] of results.entries()) {
+    if (result.status === 'rejected') onFailure(keys[index]!, result.reason);
   }
 }
 

@@ -13,7 +13,7 @@ function coerceSetValue(field: string, raw: string): unknown {
   if (raw === '') return null;
   if (field === 'estimate') {
     const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
+    return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null;
   }
   return raw;
 }

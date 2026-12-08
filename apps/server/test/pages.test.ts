@@ -1,8 +1,10 @@
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { pages as pagesTable } from '../src/db/schema.ts';
 import { extractRefs } from '../src/lib/refs.ts';
 import { createProject, setupTeam, useTestApp } from './helpers.ts';
 
-const { app } = await useTestApp();
+const { app, db } = await useTestApp();
 
 const doc = (...paras: string[]) => ({
   type: 'doc',
@@ -31,6 +33,23 @@ const pageRefDoc = (pageId: string) => ({
     },
   ],
 });
+
+async function expectNoPageCycles(projectId: string) {
+  const rows = await db
+    .select({ id: pagesTable.id, parentId: pagesTable.parentId })
+    .from(pagesTable)
+    .where(eq(pagesTable.projectId, projectId));
+  const byId = new Map(rows.map((row) => [row.id, row.parentId]));
+  for (const row of rows) {
+    const seen = new Set([row.id]);
+    let cursor = row.parentId;
+    while (cursor) {
+      expect(seen.has(cursor)).toBe(false);
+      seen.add(cursor);
+      cursor = byId.get(cursor) ?? null;
+    }
+  }
+}
 
 describe('wiki pages', () => {
   it('creates, lists, updates and deletes pages', async () => {
@@ -249,7 +268,67 @@ describe('wiki pages', () => {
     });
     const details = await admin.ok('GET', `/pages/${page.id}`);
     expect(details.document.content).toEqual(doc('hello', 'world'));
+
+    const invalid = await admin.call('POST', '/projects/WEB/pages', {
+      title: 'Bad',
+      content: { type: 'doc', content: [{ type: 'bogus' }] },
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toEqual({ code: 'VALIDATION_ERROR', details: { field: 'content' } });
   });
+
+  it('serializes opposite concurrent parent moves without 500s or cycles', async () => {
+    const { admin } = await setupTeam(app);
+    const details = await createProject(admin, 'WEB');
+    const first = await admin.ok('POST', '/projects/WEB/pages', { title: 'P1' });
+    const second = await admin.ok('POST', '/projects/WEB/pages', { title: 'P2' });
+
+    for (let round = 0; round < 20; round++) {
+      await admin.ok('PATCH', `/pages/${first.id}`, { parentId: null });
+      await admin.ok('PATCH', `/pages/${second.id}`, { parentId: null });
+      const [moveFirst, moveSecond] = await Promise.all([
+        admin.call('PATCH', `/pages/${first.id}`, { parentId: second.id }),
+        admin.call('PATCH', `/pages/${second.id}`, { parentId: first.id }),
+      ]);
+      expect(moveFirst.status).not.toBe(500);
+      expect(moveSecond.status).not.toBe(500);
+      const responses = [moveFirst, moveSecond];
+      const successes = responses.filter((r) => r.status === 200);
+      expect(successes.length).toBeLessThanOrEqual(1);
+      for (const response of responses) {
+        if (response.status !== 200) {
+          expect(response.status).toBe(400);
+          expect(response.body.error).toEqual({ code: 'VALIDATION_ERROR', details: { field: 'parentId' } });
+        }
+      }
+      await expectNoPageCycles(details.project.id);
+    }
+  }, 20000);
+
+  it('keeps sibling positions dense during concurrent reorders', async () => {
+    const { admin } = await setupTeam(app);
+    const details = await createProject(admin, 'WEB');
+    const rows = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => admin.ok('POST', '/projects/WEB/pages', { title: `P${i}` })),
+    );
+
+    for (let round = 0; round < 10; round++) {
+      const responses = await Promise.all(
+        rows.map((row) =>
+          admin.call('PATCH', `/pages/${row.id}`, { position: Math.floor(Math.random() * rows.length) }),
+        ),
+      );
+      expect(responses.map((r) => r.status)).toEqual(rows.map(() => 200));
+    }
+
+    const roots = await db
+      .select({ position: pagesTable.position })
+      .from(pagesTable)
+      .where(and(eq(pagesTable.projectId, details.project.id), isNull(pagesTable.parentId)))
+      .orderBy(asc(pagesTable.position));
+    expect(roots.map((r) => r.position)).toEqual([0, 1, 2, 3, 4]);
+    expect(new Set(roots.map((r) => r.position)).size).toBe(rows.length);
+  }, 15000);
 
   it('enforces project permissions on pages', async () => {
     const { admin, guest } = await setupTeam(app);

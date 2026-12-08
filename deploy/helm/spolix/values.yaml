@@ -21,6 +21,7 @@ service:
 ingress:
   enabled: false
   className: ''
+  # ingress-nginx defaults to a 1m body limit; set nginx.ingress.kubernetes.io/proxy-body-size (e.g. "128m") for attachments and imports.
   annotations: {}
   hosts:
     - host: app.example.com

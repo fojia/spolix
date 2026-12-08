@@ -14,9 +14,14 @@ export type ProjectContext = ProjectDetails & {
   fieldById: Map<string, ProjectDetails['fields'][number]>;
   canWrite: boolean;
   canManage: boolean;
+  archived: boolean;
   /** Issue types available for new issues (epics hidden when the feature is off). */
   visibleTypes: ProjectDetails['issueTypes'];
 };
+
+export function projectCanWrite(project: { myRole: string; archivedAt: string | null }) {
+  return project.myRole !== 'viewer' && !project.archivedAt;
+}
 
 export function useProject(key: string): ProjectContext {
   const { data } = useSuspenseQuery(projectQuery(key));
@@ -29,8 +34,9 @@ export function useProject(key: string): ProjectContext {
       personById: byId(data.people),
       sprintById: byId(data.sprints),
       fieldById: byId(data.fields),
-      canWrite: data.project.myRole !== 'viewer',
+      canWrite: projectCanWrite(data.project),
       canManage: data.project.myRole === 'admin',
+      archived: Boolean(data.project.archivedAt),
       visibleTypes: data.issueTypes.filter((t) => data.project.features.epics || t.level !== 'epic'),
     }),
     [data],

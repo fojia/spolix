@@ -3,7 +3,7 @@ import { Hocuspocus } from '@hocuspocus/server';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { applyUpdate, Doc as YDoc, encodeStateAsUpdate } from 'yjs';
-import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from 'y-prosemirror';
+import { prosemirrorJSONToYDoc, prosemirrorToYXmlFragment, yDocToProsemirrorJSON } from 'y-prosemirror';
 import type { Db } from '../db/client.ts';
 import {
   documents,
@@ -15,12 +15,13 @@ import {
   type UserRow,
 } from '../db/schema.ts';
 import { documentDerived, EMPTY_DOC } from './documents.ts';
-import { docSchema } from './doc-schema.ts';
+import { docSchema, parseDocContent } from './doc-schema.ts';
 import { AppError } from './errors.ts';
 import { extractAndStoreRefs, notifyUsers } from './notify.ts';
 import { effectiveRole, projectPeople } from './project-access.ts';
 import { refreshIssueSearchVector } from './search-vector.ts';
-import { resolveSession, SESSION_COOKIE } from './sessions.ts';
+import { refreshAuth, resolveSession, SESSION_COOKIE } from './sessions.ts';
+import type { AuthContext } from './auth.ts';
 
 /** Fragment name inside the Y.Doc — must match Tiptap Collaboration's `field` option. */
 const FRAGMENT = 'default';
@@ -36,7 +37,7 @@ export type CollabOwner =
     }
   | { kind: 'page'; pageId: string; pageTitle: string; project: ProjectRow };
 
-export type CollabContext = { user: UserRow; documentId: string; owner: CollabOwner };
+export type CollabContext = { user: UserRow; sessionId: string; documentId: string; owner: CollabOwner };
 
 type OwnerRow = {
   documentId: string;
@@ -102,13 +103,83 @@ async function loadOwner(app: FastifyInstance, documentName: string) {
   return { documentId, owner };
 }
 
+/** Builds the collab context for a document owned by an issue or page. */
+export async function collabContext(
+  app: FastifyInstance,
+  auth: AuthContext,
+  documentId: string,
+): Promise<CollabContext> {
+  const resolved = await loadOwner(app, `${DOC_NAME_PREFIX}${documentId}`);
+  if (!resolved) throw new AppError('NOT_FOUND');
+  return {
+    user: auth.user,
+    sessionId: auth.sessionId,
+    documentId: resolved.documentId,
+    owner: resolved.owner,
+  };
+}
+
+/** Saves a whole document through Hocuspocus so REST and live collaboration share one persistence path. */
+export async function replaceDocumentContent(
+  app: FastifyInstance,
+  context: CollabContext,
+  content: DocumentContent,
+  version: number,
+) {
+  const node = parseDocContent(content);
+  const [current] = await app.db
+    .select({ version: documents.version })
+    .from(documents)
+    .where(eq(documents.id, context.documentId))
+    .limit(1);
+  if (!current) throw new AppError('NOT_FOUND');
+  if (current.version !== version) throw new AppError('VERSION_CONFLICT');
+  const name = `${DOC_NAME_PREFIX}${context.documentId}`;
+  const connection = await app.collab.openDirectConnection(name, context);
+  try {
+    await connection.transact((document) => {
+      prosemirrorToYXmlFragment(node, document.getXmlFragment(FRAGMENT));
+    });
+  } finally {
+    await connection.disconnect();
+  }
+  const [row] = await app.db
+    .select({
+      id: documents.id,
+      content: documents.content,
+      version: documents.version,
+      updatedAt: documents.updatedAt,
+    })
+    .from(documents)
+    .where(eq(documents.id, context.documentId))
+    .limit(1);
+  if (!row || row.version <= version) throw new Error('document store failed');
+  return row;
+}
+
+async function canEdit(
+  app: FastifyInstance,
+  user: UserRow,
+  projectId: string,
+): Promise<{ project: ProjectRow } | null> {
+  const [project] = await app.db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  if (!project || project.archivedAt) return null;
+  const [member] = await app.db
+    .select({ role: projectMembers.role })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, user.id)))
+    .limit(1);
+  const role = effectiveRole(user, project, member?.role ?? null);
+  return role && canProject(role, 'issues.write') ? { project } : null;
+}
+
 /**
  * Hocuspocus instance backing collaborative document editing.
  * Documents are keyed `doc:<documents.id>`; the Yjs state is persisted in `documents.ydoc`
  * and mirrored into `documents.content` (ProseMirror JSON) on every debounced store.
  */
 export function createCollabServer(app: FastifyInstance) {
-  return new Hocuspocus<CollabContext>({
+  const instance = new Hocuspocus<CollabContext>({
     name: 'app-collab',
     quiet: true,
     debounce: 2_000,
@@ -120,19 +191,14 @@ export function createCollabServer(app: FastifyInstance) {
       if (!session) throw new AppError('UNAUTHORIZED');
       const resolved = await loadOwner(app, documentName);
       if (!resolved) throw new AppError('NOT_FOUND');
-      const [member] = await app.db
-        .select({ role: projectMembers.role })
-        .from(projectMembers)
-        .where(
-          and(
-            eq(projectMembers.projectId, resolved.owner.project.id),
-            eq(projectMembers.userId, session.user.id),
-          ),
-        )
-        .limit(1);
-      const role = effectiveRole(session.user, resolved.owner.project, member?.role ?? null);
-      if (!role || !canProject(role, 'issues.write')) throw new AppError('FORBIDDEN');
-      return { user: session.user, documentId: resolved.documentId, owner: resolved.owner };
+      const access = await canEdit(app, session.user, resolved.owner.project.id);
+      if (!access) throw new AppError('FORBIDDEN');
+      return {
+        user: session.user,
+        sessionId: session.sessionId,
+        documentId: resolved.documentId,
+        owner: { ...resolved.owner, project: access.project },
+      };
     },
     async onLoadDocument({ context }) {
       const [doc] = await app.db
@@ -201,4 +267,63 @@ export function createCollabServer(app: FastifyInstance) {
       }
     },
   });
+
+  const checking = new Set<object>();
+  const dirty = new Set<object>();
+  const revalidateConnection = async (connection: {
+    context: CollabContext;
+    close: (event?: { code: number; reason: string }) => void;
+  }) => {
+    if (checking.has(connection)) {
+      dirty.add(connection);
+      return;
+    }
+    checking.add(connection);
+    try {
+      const context = connection.context;
+      const user = await refreshAuth(app.db, { sessionId: context.sessionId, user: context.user });
+      if (!user) {
+        connection.close({ code: 4401, reason: 'Unauthorized' });
+        return;
+      }
+      const access = await canEdit(app, user, context.owner.project.id);
+      if (!access) {
+        connection.close({ code: 4403, reason: 'Forbidden' });
+        return;
+      }
+      context.user = user;
+      context.owner.project = access.project;
+    } catch (error) {
+      app.log.warn({ err: error }, 'collaboration access revalidation failed');
+    } finally {
+      checking.delete(connection);
+      if (dirty.delete(connection)) void revalidateConnection(connection);
+    }
+  };
+
+  const revokeUnsubscribe = app.events.onRevoke((scope) => {
+    for (const document of instance.documents.values()) {
+      for (const connection of document.getConnections()) {
+        const context = connection.context as CollabContext;
+        if (
+          ('userId' in scope && scope.userId === context.user.id) ||
+          ('sessionId' in scope && scope.sessionId === context.sessionId) ||
+          ('projectId' in scope && scope.projectId === context.owner.project.id)
+        ) {
+          void revalidateConnection(connection as never);
+        }
+      }
+    }
+  });
+  const revalidateTimer = setInterval(() => {
+    for (const document of instance.documents.values()) {
+      for (const connection of document.getConnections()) void revalidateConnection(connection as never);
+    }
+  }, 5 * 60_000);
+  app.addHook('onClose', async () => {
+    revokeUnsubscribe();
+    clearInterval(revalidateTimer);
+  });
+
+  return instance;
 }

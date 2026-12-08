@@ -1,8 +1,9 @@
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { sessions, users } from '../db/schema.ts';
+import { apiTokens, sessions, users, type UserRow } from '../db/schema.ts';
+import type { AuthContext } from './auth.ts';
 import { createToken, hashToken } from './crypto.ts';
 
 export const SESSION_COOKIE = 'sid';
@@ -53,4 +54,25 @@ export async function resolveSession(db: Db, token: string) {
     await db.update(sessions).set({ expiresAt: renewedExpiresAt }).where(eq(sessions.id, id));
   }
   return { sessionId: id, user: row.user, renewedExpiresAt };
+}
+
+/** Reloads the identity behind an existing auth context, or null when it is no longer valid. */
+export async function refreshAuth(db: Db, auth: AuthContext): Promise<UserRow | null> {
+  if (auth.sessionId.startsWith('token:')) {
+    const tokenId = auth.sessionId.slice('token:'.length);
+    const [row] = await db
+      .select({ user: users })
+      .from(apiTokens)
+      .innerJoin(users, eq(users.id, apiTokens.userId))
+      .where(and(eq(apiTokens.id, tokenId), isNull(apiTokens.revokedAt), eq(users.isActive, true)))
+      .limit(1);
+    return row?.user ?? null;
+  }
+  const [row] = await db
+    .select({ user: users })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.id, auth.sessionId), gt(sessions.expiresAt, new Date()), eq(users.isActive, true)))
+    .limit(1);
+  return row?.user ?? null;
 }

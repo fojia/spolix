@@ -23,5 +23,5 @@ export async function resolveApiToken(db: Db, token: string) {
   if (!row.token.lastUsedAt || Date.now() - row.token.lastUsedAt.getTime() > 60_000) {
     await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, row.token.id));
   }
-  return row.user;
+  return { user: row.user, tokenId: row.token.id };
 }

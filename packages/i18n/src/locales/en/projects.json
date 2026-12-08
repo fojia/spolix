@@ -4,6 +4,7 @@
   "empty": "No projects yet. Create the first one.",
   "showArchived": "Show archived",
   "archived": "Archived",
+  "archivedBanner": "Project is archived — read-only",
   "fields": {
     "name": "Name",
     "key": "Key",

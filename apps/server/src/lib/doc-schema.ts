@@ -1,8 +1,11 @@
+import type { DocumentContent } from '@app/shared';
 import { getSchema, Node } from '@tiptap/core';
+import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Mention } from '@tiptap/extension-mention';
 import { TableKit } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
+import { AppError } from './errors.ts';
 
 /**
  * ProseMirror schema matching the web editor (apps/web/src/features/editor).
@@ -48,3 +51,15 @@ export const docSchema = getSchema([
   taskRefNode,
   pageRefNode,
 ]);
+
+/** Parses and validates document JSON against the editor schema. */
+export function parseDocContent(content: DocumentContent, field = 'content') {
+  if (!content.content?.length) return docSchema.topNodeType.createAndFill()!;
+  try {
+    const node = ProseMirrorNode.fromJSON(docSchema, content);
+    node.check();
+    return node;
+  } catch {
+    throw new AppError('VALIDATION_ERROR', { field });
+  }
+}

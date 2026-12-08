@@ -19,11 +19,14 @@ import {
 } from 'fastify-type-provider-zod';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
+import type { Hocuspocus } from '@hocuspocus/server';
 import { authPlugin } from './lib/auth.ts';
+import { createCollabServer, type CollabContext } from './lib/collab.ts';
 import type { Emailer } from './lib/email.ts';
 import { AppError } from './lib/errors.ts';
 import { EventBus } from './lib/events.ts';
 import { createMetrics, type AppMetrics } from './lib/metrics.ts';
+import { originAllowed } from './lib/origin.ts';
 import { createStorage, type Storage } from './lib/storage.ts';
 import { createUpdateChecker, type FetchLike, type UpdateChecker } from './lib/update-check.ts';
 import { registerWebhookDelivery } from './lib/webhooks.ts';
@@ -58,6 +61,7 @@ declare module 'fastify' {
     storage: Storage;
     updateChecker: UpdateChecker;
     metrics: AppMetrics;
+    collab: Hocuspocus<CollabContext>;
   }
 }
 
@@ -91,6 +95,7 @@ export async function buildApp({
   app.decorate('emailer', emailer);
   app.decorate('storage', storage);
   app.decorate('metrics', createMetrics(config, db));
+  app.decorate('collab', createCollabServer(app));
   app.decorate(
     'updateChecker',
     createUpdateChecker({
@@ -122,6 +127,7 @@ export async function buildApp({
       return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', details: error.validation } });
     }
     const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (status === 413) return reply.status(413).send({ error: { code: 'PAYLOAD_TOO_LARGE' } });
     if (status === 429) return reply.status(429).send({ error: { code: 'RATE_LIMITED' } });
     if (status >= 400 && status < 500) {
       return reply
@@ -162,6 +168,11 @@ export async function buildApp({
   });
   await app.register(swaggerUi, { routePrefix: '/api/docs' });
   await app.register(authPlugin);
+  app.addHook('onRequest', async (request) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
+    if (!request.url.startsWith('/api/')) return;
+    if (!originAllowed(request, config)) throw new AppError('FORBIDDEN');
+  });
   await app.register(websocket);
   await app.register(multipart, {
     limits: { fileSize: config.ATTACHMENT_MAX_MB * 1024 * 1024, files: 1, fields: 5 },

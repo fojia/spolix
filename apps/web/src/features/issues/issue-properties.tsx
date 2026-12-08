@@ -135,13 +135,13 @@ function EstimateInput({
   useEffect(
     () => () => {
       const { draft: pending, value: current, onCommit: commitLatest } = latest.current;
-      const next = pending === '' ? null : Number(pending);
+      const next = pending === '' ? null : Number.parseInt(pending, 10);
       if (next !== current && next !== committed.current) commitLatest(next);
     },
     [],
   );
   const commit = () => {
-    const next = draft === '' ? null : Number(draft);
+    const next = draft === '' ? null : Number.parseInt(draft, 10);
     if (next !== value && next !== committed.current) {
       committed.current = next;
       onCommit(next);
@@ -155,7 +155,7 @@ function EstimateInput({
       type="number"
       min={0}
       max={1000}
-      step="0.5"
+      step={1}
       disabled={disabled}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}

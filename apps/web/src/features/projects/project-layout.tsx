@@ -60,6 +60,11 @@ export function ProjectLayout({ projectKey, issueKey }: { projectKey: string; is
           )}
         </div>
       </div>
+      {project.archived && (
+        <div className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+          {tp('archivedBanner')}
+        </div>
+      )}
       <nav className="flex items-center gap-1 border-b">
         <div ref={tabsRef} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:thin]">
           {data.views.map((view) => (
@@ -73,9 +78,11 @@ export function ProjectLayout({ projectKey, issueKey }: { projectKey: string; is
             </Link>
           ))}
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setNewView(true)} title={t('new')}>
-          <Plus className="size-4" />
-        </Button>
+        {!project.archived && (
+          <Button variant="ghost" size="sm" onClick={() => setNewView(true)} title={t('new')}>
+            <Plus className="size-4" />
+          </Button>
+        )}
         <span className="mx-1 h-5 w-px shrink-0 bg-border" />
         <Link to="/p/$key/pages" params={{ key: projectKey }} className={cn(tabClass)}>
           {tpg('title')}

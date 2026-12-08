@@ -9,6 +9,7 @@ import { and, asc, desc, eq, gt, inArray, lt, ne, type SQL, sql } from 'drizzle-
 import { generateKeyBetween } from 'fractional-indexing';
 import type { Db, Tx } from '../db/client.ts';
 import {
+  attachments,
   documents,
   issueLabels,
   issues,
@@ -22,6 +23,7 @@ import {
 import { runAutomation } from './automation.ts';
 import { loadFieldValues, normalizeCustomValues, storeFieldValues } from './custom-fields.ts';
 import { recordActivity } from './activity.ts';
+import { parseDocContent } from './doc-schema.ts';
 import { documentDerived, EMPTY_DOC } from './documents.ts';
 import type { IssueRecord } from './dto.ts';
 import { AppError } from './errors.ts';
@@ -191,6 +193,7 @@ async function lastRank(tx: Tx, projectId: string) {
 }
 
 export async function createIssue(tx: Tx, project: ProjectRow, actorId: string, input: CreateIssueInput) {
+  if (input.content) parseDocContent(input.content);
   const [counter] = await tx
     .update(projects)
     .set({ issueCounter: sql`${projects.issueCounter} + 1` })
@@ -463,7 +466,7 @@ export async function deleteIssue(
   project: ProjectRow,
   actorId: string,
   issue: IssueRecord,
-): Promise<string[]> {
+): Promise<{ ids: string[]; storageKeys: string[] }> {
   const subtasks = await tx
     .select({ id: issues.id, documentId: issues.documentId })
     .from(issues)
@@ -473,8 +476,13 @@ export async function deleteIssue(
     .select({ documentId: issues.documentId })
     .from(issues)
     .where(eq(issues.id, issue.id));
-  if (!own) return [];
+  if (!own) return { ids: [], storageKeys: [] };
   const ids = [issue.id, ...subtasks.map((s) => s.id)];
+  const attachmentRows = await tx
+    .select({ storageKey: attachments.storageKey })
+    .from(attachments)
+    .where(inArray(attachments.issueId, ids));
+  const storageKeys = attachmentRows.map((row) => row.storageKey);
   await tx.delete(issues).where(inArray(issues.id, ids));
   await tx
     .delete(documents)
@@ -485,5 +493,5 @@ export async function deleteIssue(
     action: 'issue.deleted',
     payload: { issueId: issue.id, key: issue.key, title: issue.title },
   });
-  return ids;
+  return { ids, storageKeys };
 }

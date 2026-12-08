@@ -8,7 +8,7 @@ import { attachments, issues, projects, type AttachmentRow } from '../db/schema.
 import { requireAuth } from '../lib/auth.ts';
 import { AppError } from '../lib/errors.ts';
 import { findIssue } from '../lib/issues.ts';
-import { loadProjectAccess, requireProject } from '../lib/project-access.ts';
+import { assertProjectWritable, loadProjectAccess, requireProject } from '../lib/project-access.ts';
 
 const issueParams = z.object({ issueKey: z.string().min(3).max(25) });
 const idParams = z.object({ id: z.uuid() });
@@ -118,7 +118,7 @@ export const attachmentsRoutes: FastifyPluginAsyncZod = async (app) => {
     }
     if (file.file.truncated) {
       await app.storage.delete(id).catch(() => {});
-      throw new AppError('VALIDATION_ERROR', { field: 'file', reason: 'too large' });
+      throw new AppError('PAYLOAD_TOO_LARGE', { field: 'file' });
     }
 
     const [row] = await app.db
@@ -156,6 +156,7 @@ export const attachmentsRoutes: FastifyPluginAsyncZod = async (app) => {
     const { user } = requireAuth(request);
     const { attachment, project } = await loadAttachment(app, request.params.id);
     const access = await loadProjectAccess(app.db, user, eq(projects.id, project.id));
+    assertProjectWritable(project);
     const canDelete = attachment.uploaderId === user.id || access.role === 'admin';
     if (!canProject(access.role, 'issues.write') || !canDelete) throw new AppError('FORBIDDEN');
     await app.storage.delete(attachment.storageKey).catch(() => {});

@@ -48,7 +48,10 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   );
 
   app.post('/auth/logout', async (request, reply) => {
-    if (request.auth) await app.db.delete(sessions).where(eq(sessions.id, request.auth.sessionId));
+    if (request.auth) {
+      await app.db.delete(sessions).where(eq(sessions.id, request.auth.sessionId));
+      app.events.revoke({ sessionId: request.auth.sessionId });
+    }
     clearSessionCookie(reply);
     return reply.status(204).send();
   });
@@ -86,6 +89,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
         await tx.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, user.id));
         await tx.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, sessionId)));
       });
+      app.events.revoke({ userId: user.id });
       return reply.status(204).send();
     },
   );

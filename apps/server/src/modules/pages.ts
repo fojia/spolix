@@ -13,10 +13,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { documents, issuePages, issues, pages, projects, type PageRow } from '../db/schema.ts';
+import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
+import { parseDocContent } from '../lib/doc-schema.ts';
 import { documentDerived, EMPTY_DOC } from '../lib/documents.ts';
 import { AppError } from '../lib/errors.ts';
-import { backlinksOfDocument, extractAndStoreRefs, notifyUsers } from '../lib/notify.ts';
-import { accessibleProjectsCondition, projectPeople, requireProject } from '../lib/project-access.ts';
+import { backlinksOfDocument } from '../lib/notify.ts';
+import { accessibleProjectsCondition, lockProject, requireProject } from '../lib/project-access.ts';
 import type { Db, Tx } from '../db/client.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
@@ -107,7 +109,9 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'issues.write');
       const { title, parentId = null, icon = null, content } = request.body;
+      if (content) parseDocContent(content);
       const page = await app.db.transaction(async (tx) => {
+        await lockProject(tx, project.id);
         if (parentId) {
           const [parent] = await tx.select().from(pages).where(eq(pages.id, parentId)).limit(1);
           if (!parent || parent.projectId !== project.id)
@@ -204,9 +208,12 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
       const { project } = await requireProject(request, { id: page.projectId }, 'issues.write');
       const patch = request.body;
       const updated = await app.db.transaction(async (tx) => {
+        await lockProject(tx, project.id);
+        const [current] = await tx.select().from(pages).where(eq(pages.id, page.id)).limit(1);
+        if (!current) throw new AppError('NOT_FOUND');
         const moves = patch.parentId !== undefined || patch.position !== undefined;
-        const targetParent = patch.parentId !== undefined ? patch.parentId : page.parentId;
-        if (moves) await assertValidParent(tx, page, targetParent);
+        const targetParent = patch.parentId !== undefined ? patch.parentId : current.parentId;
+        if (moves) await assertValidParent(tx, current, targetParent);
         const [row] = await tx
           .update(pages)
           .set({
@@ -220,16 +227,16 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
         if (moves) {
           // Place the page at `position` (or append) among its new siblings, then
           // renumber both the old and the new sibling set densely.
-          const siblings = (await siblingsOf(tx, page.projectId, targetParent))
+          const siblings = (await siblingsOf(tx, current.projectId, targetParent))
             .map((s) => s.id)
-            .filter((id) => id !== page.id);
+            .filter((id) => id !== current.id);
           const index =
             patch.position === undefined ? siblings.length : Math.min(patch.position, siblings.length);
-          siblings.splice(index, 0, page.id);
+          siblings.splice(index, 0, current.id);
           await writePositions(tx, siblings);
           row!.position = index;
-          if (page.parentId !== targetParent) {
-            const oldSiblings = (await siblingsOf(tx, page.projectId, page.parentId)).map((s) => s.id);
+          if (current.parentId !== targetParent) {
+            const oldSiblings = (await siblingsOf(tx, current.projectId, current.parentId)).map((s) => s.id);
             await writePositions(tx, oldSiblings);
           }
         }
@@ -244,6 +251,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
     const page = await loadPage(request, request.params.pageId);
     const { project } = await requireProject(request, { id: page.projectId }, 'issues.write');
     await app.db.transaction(async (tx) => {
+      await lockProject(tx, project.id);
       // Collect the whole subtree so children are deleted with their documents.
       const all = await tx
         .select({ id: pages.id, parentId: pages.parentId, documentId: pages.documentId })
@@ -272,48 +280,14 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: pageParams, body: saveDocumentInputSchema, response: { 200: documentSchema } } },
     async (request) => {
       const page = await loadPage(request, request.params.pageId);
-      const { project, user } = await requireProject(request, { id: page.projectId }, 'issues.write');
+      await requireProject(request, { id: page.projectId }, 'issues.write');
       const { content, version } = request.body;
-      const { row, addedUserIds } = await app.db.transaction(async (tx) => {
-        const [updated] = await tx
-          .update(documents)
-          .set({
-            content,
-            ...documentDerived(content),
-            version: sql`${documents.version} + 1`,
-            updatedAt: new Date(),
-            updatedBy: user.id,
-          })
-          .where(and(eq(documents.version, version), eq(documents.id, page.documentId)))
-          .returning({
-            id: documents.id,
-            content: documents.content,
-            version: documents.version,
-            updatedAt: documents.updatedAt,
-          });
-        if (!updated) throw new AppError('VERSION_CONFLICT');
-        await tx.update(pages).set({ updatedAt: new Date() }).where(eq(pages.id, page.id));
-        const people = await projectPeople(tx, project);
-        const refs = await extractAndStoreRefs(
-          tx,
-          { documentId: page.documentId },
-          content,
-          people,
-          undefined,
-          page.documentId,
-        );
-        return { row: updated, addedUserIds: refs.addedUserIds };
-      });
-      changed(project.key);
-      if (addedUserIds.length) {
-        await notifyUsers(app, {
-          userIds: addedUserIds,
-          type: 'mention',
-          projectId: project.id,
-          actorId: user.id,
-          data: { pageId: page.id, pageTitle: page.title },
-        });
-      }
+      const row = await replaceDocumentContent(
+        app,
+        await collabContext(app, request.auth!, page.documentId),
+        content,
+        version,
+      );
       return {
         documentId: row.id,
         content: row.content,

@@ -52,15 +52,21 @@ export async function loadProjectAccess(db: Db | Tx, user: UserRow, where: SQL):
   return { project: row.project, role, user };
 }
 
+export function assertProjectWritable(project: Pick<ProjectRow, 'archivedAt'>) {
+  if (project.archivedAt) throw new AppError('PROJECT_ARCHIVED');
+}
+
 export async function requireProject(
   request: FastifyRequest,
   where: { key: string } | { id: string },
   action: ProjectAction,
+  options: { allowArchived?: boolean } = {},
 ): Promise<ProjectAccess> {
   const { user } = requireAuth(request);
   const condition = 'key' in where ? eq(projects.key, where.key.toUpperCase()) : eq(projects.id, where.id);
   const access = await loadProjectAccess(request.server.db, user, condition);
   if (!canProject(access.role, action)) throw new AppError('FORBIDDEN');
+  if (!options.allowArchived && action !== 'project.view') assertProjectWritable(access.project);
   return access;
 }
 

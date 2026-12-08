@@ -230,7 +230,8 @@ function ViewContent({
     overrides.groupBy !== undefined ||
     overrides.sort !== undefined;
   const dirty = hasOverrides && JSON.stringify(query) !== JSON.stringify(view.query);
-  const canEdit = view.isSystem ? project.canManage : view.isPersonal || project.canWrite;
+  const canEdit =
+    !project.archived && (view.isSystem ? project.canManage : view.isPersonal || project.canWrite);
 
   const openIssue = (issueKey: string) =>
     void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, issue: issueKey }) });
@@ -463,9 +464,11 @@ function ViewContent({
                   {t('save')}
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => setSaveAs(true)}>
-                {t('saveAsNew')}
-              </Button>
+              {!project.archived && (
+                <Button variant="outline" size="sm" onClick={() => setSaveAs(true)}>
+                  {t('saveAsNew')}
+                </Button>
+              )}
             </>
           )}
           {canEdit && (

@@ -54,7 +54,9 @@ export function CommandPalette({ projectKey }: { projectKey?: string }) {
     ...projectQuery(projectKeyForNav),
     enabled: open && Boolean(projectKey),
   });
-  const canWritePages = projectDetails ? projectDetails.project.myRole !== 'viewer' : false;
+  const canWritePages = projectDetails
+    ? projectDetails.project.myRole !== 'viewer' && !projectDetails.project.archivedAt
+    : false;
   const createPage = useCreatePage(projectKeyForNav);
   const { data: me } = useQuery(meQuery);
   const recents = open && me ? readRecent(me.user.id) : [];

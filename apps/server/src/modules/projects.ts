@@ -143,7 +143,9 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
     '/projects/:key',
     { schema: { params: keyParams, body: updateProjectInputSchema, response: { 200: projectSchema } } },
     async (request) => {
-      const { project, role } = await requireProject(request, request.params, 'project.manage');
+      const { project, role } = await requireProject(request, request.params, 'project.manage', {
+        allowArchived: request.body.archived === false,
+      });
       const { archived, features, ...rest } = request.body;
       const nextFeatures = { ...project.features, ...features };
       const updated = await app.db.transaction(async (tx) => {
@@ -202,6 +204,11 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
         return row!;
       });
       changed(project.key);
+      if (
+        updated.visibility !== project.visibility ||
+        (archived !== undefined && archived !== Boolean(project.archivedAt))
+      )
+        app.events.revoke({ projectId: project.id });
       return toProjectDto(updated, role);
     },
   );
@@ -210,7 +217,9 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
     '/projects/:key/members',
     { schema: { params: keyParams, body: addMemberInputSchema } },
     async (request, reply) => {
-      const { project } = await requireProject(request, request.params, 'project.manage');
+      const { project } = await requireProject(request, request.params, 'project.manage', {
+        allowArchived: true,
+      });
       const { userId, role } = request.body;
       const [user] = await app.db.select().from(users).where(eq(users.id, userId));
       if (!user || !user.isActive) throw new AppError('INVALID_REFERENCE', { field: 'user' });
@@ -220,6 +229,7 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
         .values({ projectId: project.id, userId, role })
         .onConflictDoUpdate({ target: [projectMembers.projectId, projectMembers.userId], set: { role } });
       changed(project.key);
+      app.events.revoke({ projectId: project.id });
       return reply.status(204).send();
     },
   );
@@ -228,7 +238,9 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
     '/projects/:key/members/:userId',
     { schema: { params: memberParams, body: updateMemberInputSchema } },
     async (request, reply) => {
-      const { project } = await requireProject(request, request.params, 'project.manage');
+      const { project } = await requireProject(request, request.params, 'project.manage', {
+        allowArchived: true,
+      });
       const [user] = await app.db.select().from(users).where(eq(users.id, request.params.userId));
       if (user?.workspaceRole === 'guest' && request.body.role === 'admin')
         throw new AppError('GUEST_ROLE_LIMIT');
@@ -241,6 +253,7 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
         .returning();
       if (!updated.length) throw new AppError('NOT_FOUND');
       changed(project.key);
+      app.events.revoke({ projectId: project.id });
       return reply.status(204).send();
     },
   );
@@ -249,13 +262,16 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
     '/projects/:key/members/:userId',
     { schema: { params: memberParams } },
     async (request, reply) => {
-      const { project } = await requireProject(request, request.params, 'project.manage');
+      const { project } = await requireProject(request, request.params, 'project.manage', {
+        allowArchived: true,
+      });
       await app.db
         .delete(projectMembers)
         .where(
           and(eq(projectMembers.projectId, project.id), eq(projectMembers.userId, request.params.userId)),
         );
       changed(project.key);
+      app.events.revoke({ projectId: project.id });
       return reply.status(204).send();
     },
   );

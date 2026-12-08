@@ -360,6 +360,7 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
+      validateEstimateActions(request.body.actions);
       const [row] = await app.db
         .insert(automationRules)
         .values({ ...request.body, projectId: project.id })
@@ -380,6 +381,7 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
+      validateEstimateActions(request.body.actions);
       const [row] = await app.db
         .update(automationRules)
         .set(request.body)
@@ -414,6 +416,16 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     });
   }
 };
+
+function validateEstimateActions(actions: { type: string; field?: string; value?: unknown }[] | undefined) {
+  for (const action of actions ?? []) {
+    if (action.type !== 'set' || action.field !== 'estimate' || action.value === '') continue;
+    const value = Number(action.value);
+    if (!Number.isInteger(value) || value < 0 || value > 1000) {
+      throw new AppError('VALIDATION_ERROR', { field: 'actions' });
+    }
+  }
+}
 
 /** Before deleting a status/type: move its issues to `moveTo` (required if any issues use it). */
 async function moveIssuesAway(

@@ -43,6 +43,36 @@ describe('automation rules', () => {
     expect(finished.issue.statusId).toBe(done.id);
   });
 
+  it('rejects fractional or out-of-range estimate actions', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const fractional = await admin.call('POST', '/projects/WEB/automation', {
+      name: 'Bad estimate',
+      enabled: true,
+      triggerEvent: 'issue.created',
+      triggerField: null,
+      actions: [{ type: 'set', field: 'estimate', value: '0.5' }],
+    });
+    expect(fractional.status).toBe(400);
+    expect(fractional.body.error.code).toBe('VALIDATION_ERROR');
+
+    const rule = await admin.ok('POST', '/projects/WEB/automation', {
+      name: 'Estimate',
+      enabled: true,
+      triggerEvent: 'issue.created',
+      triggerField: null,
+      actions: [{ type: 'set', field: 'estimate', value: '3' }],
+    });
+    const invalidPatch = await admin.call('PATCH', `/projects/WEB/automation/${rule.id}`, {
+      actions: [{ type: 'set', field: 'estimate', value: '1001' }],
+    });
+    expect(invalidPatch.status).toBe(400);
+    expect(invalidPatch.body.error.code).toBe('VALIDATION_ERROR');
+
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Estimated' });
+    expect(issue.estimate).toBe(3);
+  });
+
   it('respects enabled flag and CRUD', async () => {
     const { admin } = await setupTeam(app);
     await createProject(admin, 'WEB');

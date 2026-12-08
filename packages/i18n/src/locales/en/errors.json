@@ -4,6 +4,8 @@
   "FORBIDDEN": "You don't have permission for this action",
   "NOT_FOUND": "Not found",
   "RATE_LIMITED": "Too many attempts. Try again later",
+  "PAYLOAD_TOO_LARGE": "The file or request is too large.",
+  "PROJECT_ARCHIVED": "This project is archived and read-only.",
   "INTERNAL_ERROR": "Something went wrong",
   "SETUP_REQUIRED": "The workspace has not been set up yet",
   "SETUP_ALREADY_DONE": "The workspace is already set up",

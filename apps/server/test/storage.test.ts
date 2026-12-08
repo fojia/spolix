@@ -1,10 +1,11 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
+import { collectOrphanedObjects } from '../src/lib/storage-gc.ts';
 import { createStorage } from '../src/lib/storage.ts';
 import { TEST_DATABASE_URL } from './env.ts';
 
@@ -40,9 +41,37 @@ describe('local storage', () => {
       expect(await storage.exists('nested/object.txt')).toBe(true);
       expect(await storage.list()).toEqual(['nested/object.txt']);
       expect(await storage.list('nested')).toEqual(['nested/object.txt']);
+      const objects = await storage.listObjects();
+      expect(objects).toHaveLength(1);
+      expect(objects[0]).toMatchObject({ key: 'nested/object.txt' });
+      expect(objects[0]!.modifiedAt).toBeInstanceOf(Date);
       expect(await text(await storage.get('nested/object.txt'))).toBe('hello storage');
       await storage.delete('nested/object.txt');
       expect(await storage.exists('nested/object.txt')).toBe(false);
+    } finally {
+      await storage.close?.();
+    }
+  });
+
+  it('reports and collects only old unreferenced objects', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'local-storage-gc-'));
+    const storage = await createStorage(loadConfig({ ...baseEnv, UPLOAD_DIR: root }));
+    try {
+      for (const key of ['referenced', 'fresh-orphan', 'old-orphan'])
+        await storage.put(key, Readable.from([key]));
+      const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      await utimes(join(root, 'old-orphan'), old, old);
+
+      const dry = await collectOrphanedObjects(storage, ['referenced'], false);
+      expect(dry.map((object) => object.key)).toEqual(['old-orphan']);
+      for (const key of ['referenced', 'fresh-orphan', 'old-orphan'])
+        expect(await storage.exists(key)).toBe(true);
+
+      const applied = await collectOrphanedObjects(storage, ['referenced'], true);
+      expect(applied.map((object) => object.key)).toEqual(['old-orphan']);
+      expect(await storage.exists('referenced')).toBe(true);
+      expect(await storage.exists('fresh-orphan')).toBe(true);
+      expect(await storage.exists('old-orphan')).toBe(false);
     } finally {
       await storage.close?.();
     }
@@ -72,6 +101,9 @@ describe.skipIf(!process.env.TEST_S3_ENDPOINT)('s3 storage', () => {
       await storage.put(key, Readable.from(['hello s3']));
       expect(await storage.exists(key)).toBe(true);
       expect(await storage.list(`${key.slice(0, 20)}`)).toEqual([key]);
+      const objects = await storage.listObjects(key);
+      expect(objects.map((object) => object.key)).toEqual([key]);
+      expect(objects[0]!.modifiedAt).toBeInstanceOf(Date);
       expect(await text(await storage.get(key))).toBe('hello s3');
       await storage.delete(key);
       expect(await storage.exists(key)).toBe(false);

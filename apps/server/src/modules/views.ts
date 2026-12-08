@@ -28,7 +28,12 @@ import type { IssueRecord } from '../lib/dto.ts';
 import { toIssueDto, toViewDto } from '../lib/dto.ts';
 import { AppError } from '../lib/errors.ts';
 import { selectIssues } from '../lib/issues.ts';
-import { type ProjectAccess, projectPeople, requireProject } from '../lib/project-access.ts';
+import {
+  assertProjectWritable,
+  type ProjectAccess,
+  projectPeople,
+  requireProject,
+} from '../lib/project-access.ts';
 import { SYSTEM_VIEWS } from '../lib/templates.ts';
 import { compileFilter, compileSort } from '../lib/view-query.ts';
 
@@ -234,6 +239,7 @@ export const viewsRoutes: FastifyPluginAsyncZod = async (app) => {
         request.params,
         personal ? 'project.view' : 'issues.write',
       );
+      assertProjectWritable(project);
       if (input.layout === 'backlog' && !project.features.sprints)
         throw new AppError('FEATURE_DISABLED', { feature: 'sprints' });
       const [{ value }] = (await app.db
@@ -259,6 +265,7 @@ export const viewsRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: viewParams, body: updateViewInputSchema, response: { 200: viewSchema } } },
     async (request) => {
       const access = await requireProject(request, request.params, 'project.view');
+      assertProjectWritable(access.project);
       const view = await loadView(access, request.params.id);
       assertCanEdit(access, view);
       const { position, ...fields } = request.body;
@@ -315,6 +322,7 @@ export const viewsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/projects/:key/views/:id', { schema: { params: viewParams } }, async (request, reply) => {
     const access = await requireProject(request, request.params, 'project.view');
+    assertProjectWritable(access.project);
     const view = await loadView(access, request.params.id);
     if (view.systemKey) throw new AppError('FORBIDDEN');
     assertCanEdit(access, view);

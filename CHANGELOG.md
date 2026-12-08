@@ -10,6 +10,28 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+### Security
+
+- State-changing API requests from a foreign Origin are rejected.
+
+### Changed
+
+- Archived projects are read-only and excluded from search.
+- Estimates are whole story points; existing fractional values are rounded up during migration.
+
+### Added
+
+- `storage-gc` CLI command for removing orphaned attachment files.
+
+### Fixed
+
+- REST document saves no longer get reverted by the collaborative editor.
+- Open realtime/collaboration connections lose access immediately on logout, deactivation and permission changes.
+- Document and comment content is validated against the editor schema on every write.
+- Concurrent wiki page moves no longer fail with 500 or create cycles.
+- Imports larger than 1 MB no longer fail; oversized requests report a clear "too large" error.
+- Deleting an issue now removes its attachment files; backups include only referenced files.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.

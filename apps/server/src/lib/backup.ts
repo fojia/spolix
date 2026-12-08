@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import type pg from 'pg';
 import type { Config } from '../config.ts';
 import { createDb } from '../db/client.ts';
-import { createStorage, resolveKeyPath, type Storage } from './storage.ts';
+import { createStorage, isMissingStorageObjectError, resolveKeyPath, type Storage } from './storage.ts';
 
 export const PRE_MIGRATION_BACKUP_PREFIX = 'pre-migration-';
 
@@ -23,14 +23,25 @@ async function listTables(client: pg.PoolClient) {
   return rows.map((r) => `${r.s}.${r.t}`);
 }
 
-async function downloadObjects(storage: Storage, uploadsDir: string) {
-  const keys = await storage.list();
+async function downloadObjects(
+  storage: Storage,
+  uploadsDir: string,
+  keys: string[],
+  log: (message: string) => void,
+) {
+  let copied = 0;
   for (const key of keys) {
-    const path = resolveKeyPath(uploadsDir, key);
-    await mkdir(dirname(path), { recursive: true });
-    await pipeline(await storage.get(key), createWriteStream(path));
+    try {
+      const path = resolveKeyPath(uploadsDir, key);
+      await mkdir(dirname(path), { recursive: true });
+      await pipeline(await storage.get(key), createWriteStream(path));
+      copied++;
+    } catch (error) {
+      if (!isMissingStorageObjectError(error)) throw error;
+      log(`  uploads: warning: referenced object missing: ${key}`);
+    }
   }
-  return keys.length;
+  return copied;
 }
 
 /**
@@ -57,6 +68,7 @@ export async function backupDatabase(options: {
       createdAt: string;
       tables: Record<string, { file: string; rows: number }>;
     } = { version: 1, createdAt: new Date().toISOString(), tables: {} };
+    let objectKeys: string[] = [];
     await client.query('begin isolation level repeatable read read only');
     try {
       const tables = await listTables(client);
@@ -69,12 +81,14 @@ export async function backupDatabase(options: {
         manifest.tables[qualified] = { file: `db/${file}`, rows: rows.length };
         log(`  ${qualified}: ${rows.length} rows`);
       }
+      const { rows: referencedObjects } = await client.query('select storage_key as key from attachments');
+      objectKeys = referencedObjects.map((row) => row.key as string);
       await client.query('commit');
     } catch (error) {
       await client.query('rollback');
       throw error;
     }
-    const copied = await downloadObjects(storage, join(outDir, 'uploads'));
+    const copied = await downloadObjects(storage, join(outDir, 'uploads'), objectKeys, log);
     log(copied ? `  uploads: ${copied} object(s) copied` : '  uploads: no objects');
     await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
     log(`Backup written to ${outDir}`);

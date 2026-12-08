@@ -188,3 +188,60 @@ describe('migrations 0011_checklist_counts + 0012_spolix_defaults', () => {
     // Two full migration runs on a fresh database.
   }, 600_000);
 });
+
+describe('migration 0014_integer_estimates', () => {
+  it('rounds fractional estimates up while converting the column to integer', async () => {
+    await adminQuery(`DROP DATABASE IF EXISTS "${SCRATCH}" WITH (FORCE)`);
+    await adminQuery(`CREATE DATABASE "${SCRATCH}"`);
+    const url = Object.assign(new URL(TEST_DATABASE_URL), { pathname: `/${SCRATCH}` }).toString();
+    const { db, pool } = createDb(url);
+    const before = await migrationsBefore('0014_integer_estimates');
+    try {
+      await migrate(db, { migrationsFolder: before });
+      const projectId = (
+        await pool.query<{ id: string }>(
+          `insert into projects (key, name, visibility, features) values ('EST', 'EST', 'public', '{}') returning id`,
+        )
+      ).rows[0]!.id;
+      const statusId = (
+        await pool.query<{ id: string }>(
+          `insert into statuses (project_id, name, color, category, position) values ($1, 'To Do', '#64748b', 'todo', 0) returning id`,
+          [projectId],
+        )
+      ).rows[0]!.id;
+      const typeId = (
+        await pool.query<{ id: string }>(
+          `insert into issue_types (project_id, name, icon, color, level, position) values ($1, 'Task', 'square', '#78716c', 'standard', 0) returning id`,
+          [projectId],
+        )
+      ).rows[0]!.id;
+      const documentIds = await pool.query<{ id: string }>(
+        `insert into documents (content) values ($1), ($1) returning id`,
+        [JSON.stringify({ type: 'doc', content: [] })],
+      );
+      await pool.query(
+        `insert into issues (project_id, number, type_id, status_id, rank, title, document_id, estimate)
+         values ($1, 1, $2, $3, 'a', 'half', $4, 0.5), ($1, 2, $2, $3, 'b', 'two half', $5, 2.5)`,
+        [projectId, typeId, statusId, documentIds.rows[0]!.id, documentIds.rows[1]!.id],
+      );
+
+      await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+
+      const rows = await pool.query<{ title: string; estimate: number }>(
+        'select title, estimate from issues order by number',
+      );
+      expect(rows.rows).toEqual([
+        { title: 'half', estimate: 1 },
+        { title: 'two half', estimate: 3 },
+      ]);
+      const column = await pool.query<{ data_type: string }>(
+        `select data_type from information_schema.columns where table_name = 'issues' and column_name = 'estimate'`,
+      );
+      expect(column.rows[0]?.data_type).toBe('integer');
+    } finally {
+      await pool.end();
+      await rm(before, { recursive: true, force: true });
+      await adminQuery(`DROP DATABASE IF EXISTS "${SCRATCH}" WITH (FORCE)`);
+    }
+  }, 600_000);
+});

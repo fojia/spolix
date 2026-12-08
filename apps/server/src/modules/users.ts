@@ -82,6 +82,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
       .where(and(eq(apiTokens.id, request.params.id), eq(apiTokens.userId, user.id)))
       .returning({ id: apiTokens.id });
     if (!updated.length) throw new AppError('NOT_FOUND');
+    app.events.revoke({ userId: user.id });
     return reply.status(204).send();
   });
 
@@ -113,6 +114,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
         if (request.body.isActive === false) await tx.delete(sessions).where(eq(sessions.userId, id));
         return updated;
       });
+      app.events.revoke({ userId: id });
       return toUserDto(user);
     },
   );

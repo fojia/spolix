@@ -65,6 +65,22 @@ describe('issues', () => {
     expect(details.children.map((c: { key: string }) => c.key)).toEqual([sub.key]);
   });
 
+  it('accepts only integer story point estimates', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const fractionalCreate = await admin.call('POST', '/projects/WEB/issues', { title: 'x', estimate: 1.5 });
+    expect(fractionalCreate.status).toBe(400);
+    expect(fractionalCreate.body.error.code).toBe('VALIDATION_ERROR');
+
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'x', estimate: 3 });
+    expect(issue.estimate).toBe(3);
+    const fractionalPatch = await admin.call('PATCH', `/issues/${issue.key}`, { estimate: 0.5 });
+    expect(fractionalPatch.status).toBe(400);
+    expect(fractionalPatch.body.error.code).toBe('VALIDATION_ERROR');
+    const integerPatch = await admin.ok('PATCH', `/issues/${issue.key}`, { estimate: 3 });
+    expect(integerPatch.estimate).toBe(3);
+  });
+
   it('respects disabled features', async () => {
     const { admin } = await setupTeam(app);
     const d = await createProject(admin, 'OPS', 'kanban');
@@ -232,6 +248,94 @@ describe('issues', () => {
     expect(stale.body).toEqual({ error: { code: 'VERSION_CONFLICT' } });
   });
 
+  it('validates initial document content and accepts editor-produced nodes', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const invalid = await admin.call('POST', '/projects/WEB/issues', {
+      title: 'Bad doc',
+      content: { type: 'doc', content: [{ type: 'bogus' }] },
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toEqual({ code: 'VALIDATION_ERROR', details: { field: 'content' } });
+
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'bold', marks: [{ type: 'bold' }] },
+            { type: 'text', text: 'italic', marks: [{ type: 'italic' }] },
+            {
+              type: 'text',
+              text: 'link',
+              marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+            },
+            { type: 'mention', attrs: { id: admin.id, label: 'Admin' } },
+            { type: 'pageRef', attrs: { pageId: crypto.randomUUID() } },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Heading' }] },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'bullet' }] }],
+            },
+          ],
+        },
+        {
+          type: 'taskList',
+          content: [
+            {
+              type: 'taskItem',
+              attrs: { checked: true },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'done' }] }],
+            },
+          ],
+        },
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableHeader',
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'h1' }] }],
+                },
+                {
+                  type: 'tableHeader',
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'h2' }] }],
+                },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'c1' }] }],
+                },
+                {
+                  type: 'tableCell',
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'c2' }] }],
+                },
+              ],
+            },
+          ],
+        },
+        { type: 'codeBlock', content: [{ type: 'text', text: 'const x = 1;' }] },
+        { type: 'viewEmbed', attrs: { viewId: crypto.randomUUID() } },
+        { type: 'taskRef', attrs: { issueKey: 'WEB-1' } },
+      ],
+    };
+    const created = await admin.ok('POST', '/projects/WEB/issues', { title: 'Rich doc', content });
+    const details = await admin.ok('GET', `/issues/${created.key}`);
+    expect(details.document.content).toEqual(content);
+  });
+
   it('exposes checklist progress of the description on issue DTOs', async () => {
     const { admin } = await setupTeam(app);
     await createProject(admin, 'WEB');
@@ -280,6 +384,15 @@ describe('issues', () => {
     ).toBe('NOT_AUTHOR');
     const edited = await member.ok('PATCH', `/issues/${issue.key}/comments/${comment.id}`, { body });
     expect(edited.editedAt).not.toBeNull();
+    const bogus = { type: 'doc', content: [{ type: 'bogus' }] };
+    const badCreate = await member.call('POST', `/issues/${issue.key}/comments`, { body: bogus });
+    expect(badCreate.status).toBe(400);
+    expect(badCreate.body.error).toEqual({ code: 'VALIDATION_ERROR', details: { field: 'body' } });
+    const badUpdate = await member.call('PATCH', `/issues/${issue.key}/comments/${comment.id}`, {
+      body: bogus,
+    });
+    expect(badUpdate.status).toBe(400);
+    expect(badUpdate.body.error).toEqual({ code: 'VALIDATION_ERROR', details: { field: 'body' } });
     await admin.ok('DELETE', `/issues/${issue.key}/comments/${comment.id}`);
     expect((await member.ok('GET', `/issues/${issue.key}/comments`)).comments).toEqual([]);
   });

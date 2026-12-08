@@ -122,7 +122,8 @@ realtime events break otherwise — and `TRUST_PROXY=true` must be set so the ap
 the real client IP and the correct external scheme.
 
 Always set `APP_URL` to the public `https://` URL: invitation links, secure cookies and
-the OIDC callback derive from it. When OIDC is enabled, re-register
+the OIDC callback derive from it, and it is also used to validate the browser Origin
+of API requests and websockets. When OIDC is enabled, re-register
 `https://<domain>/api/v1/auth/oidc/callback` at the identity provider after switching domains.
 
 ### Upgrading
@@ -348,6 +349,9 @@ comes back — the command is the same as above, only `DATABASE_URL` points at t
 
 In development the same commands run via `pnpm --filter @app/server cli <command>`.
 
+Attachment objects that are no longer referenced and are older than 24 hours can be removed with
+`docker compose exec app node /app/dist/cli.js storage-gc` (dry run; add `--yes` to delete).
+
 ## Kubernetes (Helm)
 
 A Helm chart for Kubernetes lives in `deploy/helm/spolix` (the image defaults to the
@@ -359,7 +363,7 @@ helm install app ./deploy/helm/spolix \
   --set image.tag=0.1.0
 ```
 
-See `deploy/helm/spolix/values.yaml` for all options (ingress, OIDC, LDAP, SMTP, storage, PVC, metrics).
+See `deploy/helm/spolix/values.yaml` for all options (ingress, OIDC, LDAP, SMTP, storage, PVC, metrics). When using ingress-nginx, set `nginx.ingress.kubernetes.io/proxy-body-size` (for example `128m`) because its default 1m body limit can reject attachment and import uploads.
 `backup.enabled=true` installs a scheduled backup CronJob and backup PVC; set `backup.schedule`, `backup.timeZone`,
 and `backup.keep` as needed. With local attachment storage the job mounts the uploads PVC read-only and is constrained
 to the app node for ReadWriteOnce volumes; use S3 or an RWX volume for multi-node deployments. `metrics.enabled=true`

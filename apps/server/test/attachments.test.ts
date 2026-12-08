@@ -96,10 +96,46 @@ for (const driver of drivers) {
       const before = await app.storage.list();
 
       const response = await upload(app, admin.cookie, issue.key, Buffer.alloc(1024 * 1024 + 1, 1));
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.code).toBe('VALIDATION_ERROR');
+      expect(response.statusCode).toBe(413);
+      expect(response.json().error.code).toBe('PAYLOAD_TOO_LARGE');
       expect((await admin.ok('GET', `/issues/${issue.key}/attachments`)).attachments).toEqual([]);
       expect(await app.storage.list()).toEqual(before);
+    });
+
+    it('deletes attachment objects when their issue is deleted', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Delete me' });
+      const created = await upload(app, admin.cookie, issue.key, Buffer.from('delete with issue'));
+      expect(created.statusCode).toBe(201);
+      const key = created.json().id;
+      expect(await app.storage.exists(key)).toBe(true);
+
+      const removed = await admin.call('DELETE', `/issues/${issue.key}`);
+      expect(removed.status).toBe(204);
+      expect(await app.storage.exists(key)).toBe(false);
+    });
+
+    it('bulk delete removes attachment objects from a parent and its subtask', async () => {
+      const { admin } = await setupTeam(app);
+      const details = await createProject(admin, 'WEB');
+      const subtaskType = details.issueTypes.find((t: { level: string }) => t.level === 'subtask').id;
+      const parent = await admin.ok('POST', '/projects/WEB/issues', { title: 'Parent' });
+      const child = await admin.ok('POST', '/projects/WEB/issues', {
+        title: 'Child',
+        parentId: parent.id,
+        typeId: subtaskType,
+      });
+      const parentUpload = await upload(app, admin.cookie, parent.key, Buffer.from('parent object'));
+      const childUpload = await upload(app, admin.cookie, child.key, Buffer.from('child object'));
+      const keys = [parentUpload.json().id, childUpload.json().id];
+      for (const key of keys) expect(await app.storage.exists(key)).toBe(true);
+
+      const removed = await admin.call('POST', '/projects/WEB/issues/bulk-delete', {
+        ids: [parent.id, child.id],
+      });
+      expect(removed.status).toBe(200);
+      for (const key of keys) expect(await app.storage.exists(key)).toBe(false);
     });
 
     it('forces active content types into downloads and serves passive media inline', async () => {

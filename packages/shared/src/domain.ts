@@ -304,7 +304,7 @@ const issueFieldsInput = {
   assigneeId: id.nullable(),
   sprintId: id.nullable(),
   parentId: id.nullable(),
-  estimate: z.number().min(0).max(1000).nullable(),
+  estimate: z.number().int().min(0).max(1000).nullable(),
   dueDate: isoDate.nullable(),
   labelIds: z.array(id).max(50),
 };

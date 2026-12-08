@@ -6,9 +6,10 @@ import { pathToFileURL } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { loadConfig, type Config } from './config.ts';
 import { createDb, runMigrations } from './db/client.ts';
-import { sessions, users } from './db/schema.ts';
+import { attachments, sessions, users } from './db/schema.ts';
 import { backupToDirectory } from './lib/backup.ts';
 import { hashPassword } from './lib/crypto.ts';
+import { collectOrphanedObjects } from './lib/storage-gc.ts';
 import { createStorage, resolveKeyPath, type Storage } from './lib/storage.ts';
 
 const USAGE = `Usage: cli <command> [options]
@@ -23,6 +24,8 @@ Commands:
   storage-migrate --to local|s3 [--from local|s3]
                          Copy all objects to another storage backend and verify the result.
                          --from defaults to STORAGE_DRIVER. The source is never deleted.
+  storage-gc [--yes]     Remove attachment objects not referenced in the database and older than 24 hours.
+                         Defaults to a dry run; --yes deletes the orphaned objects.
 
 Environment: DATABASE_URL (required), STORAGE_DRIVER, UPLOAD_DIR (default ./data/uploads),
              S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY,
@@ -182,6 +185,30 @@ export async function migrateStorage(fromArg: string | undefined, toArg: string 
   }
 }
 
+export async function storageGc(yes: boolean, config: Config) {
+  const storage = await createStorage(config);
+  const { db, pool } = createDb(config.DATABASE_URL);
+  try {
+    const rows = await db.select({ storageKey: attachments.storageKey }).from(attachments);
+    const orphans = await collectOrphanedObjects(
+      storage,
+      rows.map((row) => row.storageKey),
+      yes,
+    );
+    if (!yes) {
+      console.log(`Dry run: ${orphans.length} orphaned object(s) older than 24 hours.`);
+      for (const object of orphans.slice(0, 20)) console.log(`  ${object.key}`);
+      if (orphans.length > 20) console.log('  …');
+      if (orphans.length) console.log('Run with --yes to delete them.');
+    } else {
+      console.log(`Deleted ${orphans.length} orphaned object(s).`);
+    }
+  } finally {
+    await pool.end();
+    await storage.close?.();
+  }
+}
+
 export async function resetPassword(emailArg: string | undefined, config: Config) {
   if (!emailArg) throw new Error('reset-password requires --email <email>');
   const { db, pool } = createDb(config.DATABASE_URL);
@@ -222,6 +249,9 @@ export async function main(argv = process.argv.slice(2), config?: Config) {
         return 0;
       case 'storage-migrate':
         await migrateStorage(flag(flags, 'from'), flag(flags, 'to'), config);
+        return 0;
+      case 'storage-gc':
+        await storageGc(flags.has('yes'), config);
         return 0;
       default:
         console.log(USAGE);

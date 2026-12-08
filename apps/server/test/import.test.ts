@@ -4,7 +4,7 @@ import { createProject, setupTeam, useTestApp } from './helpers.ts';
 const { app } = await useTestApp();
 
 const JIRA_CSV = `"Issue key","Summary","Issue Type","Status","Priority","Assignee","Labels","Sprint","Story Points","Due date","Description","Parent"
-"WEB-1","Login bug","Bug","In Progress","High","Admin","ui backend","Sprint 1 (1)","3","15/Jan/26","Steps to reproduce\n\nExpected result",""
+"WEB-1","Login bug","Bug","In Progress","High","Admin","ui backend","Sprint 1 (1)","2.5","15/Jan/26","Steps to reproduce\n\nExpected result",""
 "WEB-2","API docs","Story","To Do","Medium","","","","5","2026-02-01","Write API docs","WEB-3"
 "WEB-3","Epic task","Epic","Done","Low","","","","","","",""`;
 
@@ -120,6 +120,26 @@ describe('import', () => {
     expect(doneStatus.category).toBe('done');
     // Checklist text landed in the document.
     expect(JSON.stringify(card.document.content)).toContain('Step 1');
+  });
+
+  it('accepts Jira CSV imports larger than one MiB', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const rows = Array.from({ length: 100 }, (_, i) => `"Bulk ${i}","${'description text '.repeat(1600)}"`);
+    const csv = ['"Summary","Description"', ...rows].join('\n');
+    expect(Buffer.byteLength(csv)).toBeGreaterThan(2_500_000);
+
+    const result = await admin.ok('POST', '/projects/WEB/import', { source: 'jira-csv', data: csv });
+    expect(result.created).toBe(100);
+    expect(result.errors).toEqual([]);
+  }, 30000);
+
+  it('reports oversized JSON bodies as PAYLOAD_TOO_LARGE', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const response = await admin.call('POST', '/projects/WEB/issues', { title: 'x'.repeat(1_100_000) });
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({ error: { code: 'PAYLOAD_TOO_LARGE' } });
   });
 
   it('rejects bad payloads and non-managers', async () => {

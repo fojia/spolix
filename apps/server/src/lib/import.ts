@@ -303,9 +303,13 @@ export async function importJiraCsv(
       const sprintName = sprintRaw?.match(/^(.*?)\s*\(\d+\)\s*$/)?.[1] ?? sprintRaw;
       const sprintId = sprintName ? (sprintByName.get(norm(sprintName)) ?? null) : null;
       const estimateRaw = cell(row, idx.estimate);
+      const estimateNumber = estimateRaw ? Number(estimateRaw) : Number.NaN;
       const estimate =
-        project.features.estimates && estimateRaw && Number.isFinite(Number(estimateRaw))
-          ? Number(estimateRaw)
+        project.features.estimates &&
+        Number.isFinite(estimateNumber) &&
+        estimateNumber >= 0 &&
+        estimateNumber <= 1000
+          ? Math.ceil(estimateNumber)
           : null;
       pending.push({
         row: r,

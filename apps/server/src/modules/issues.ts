@@ -21,7 +21,7 @@ import {
   updateCommentInputSchema,
   updateIssueInputSchema,
 } from '@app/shared';
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -42,7 +42,8 @@ import {
 import { recordActivity } from '../lib/activity.ts';
 import { requireAuth } from '../lib/auth.ts';
 import { loadFieldValues } from '../lib/custom-fields.ts';
-import { documentDerived } from '../lib/documents.ts';
+import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
+import { parseDocContent } from '../lib/doc-schema.ts';
 import { toCommentDto, toIssueDto, type IssueRecord } from '../lib/dto.ts';
 import { AppError } from '../lib/errors.ts';
 import {
@@ -63,8 +64,13 @@ import {
   watchersOf,
   watchIssue,
 } from '../lib/notify.ts';
-import { accessibleProjectsCondition, projectPeople, requireProject } from '../lib/project-access.ts';
-import { refreshIssueSearchVector } from '../lib/search-vector.ts';
+import {
+  accessibleProjectsCondition,
+  assertProjectWritable,
+  projectPeople,
+  requireProject,
+} from '../lib/project-access.ts';
+import { deleteStoredObjects } from '../lib/storage.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
 const issueParams = z.object({ issueKey: z.string().min(3).max(25) });
@@ -343,20 +349,27 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'issues.write');
-      const deletedIds = await app.db.transaction(async (tx) => {
+      const deleted = await app.db.transaction(async (tx) => {
         const current = await findIssues(
           tx,
           and(eq(issues.projectId, project.id), inArray(issues.id, request.body.ids)),
         );
         if (current.length !== new Set(request.body.ids).size) throw new AppError('NOT_FOUND');
-        const deleted = new Set<string>();
+        const deletedIds = new Set<string>();
+        const storageKeys: string[] = [];
         for (const issue of current) {
           // A parent selected together with its subtask deletes it once via the cascade.
-          if (deleted.has(issue.id)) continue;
-          for (const id of await deleteIssue(tx, project, user.id, issue)) deleted.add(id);
+          if (deletedIds.has(issue.id)) continue;
+          const result = await deleteIssue(tx, project, user.id, issue);
+          for (const id of result.ids) deletedIds.add(id);
+          storageKeys.push(...result.storageKeys);
         }
-        return [...deleted];
+        return { ids: [...deletedIds], storageKeys };
       });
+      await deleteStoredObjects(app.storage, deleted.storageKeys, (key, error) =>
+        request.log.warn({ err: error, key }, 'failed to delete attachment object'),
+      );
+      const deletedIds = deleted.ids;
       for (const issueId of deletedIds)
         app.events.publish({ type: 'issue.deleted', projectKey: project.key, issueId });
       return { deleted: deletedIds.length };
@@ -365,8 +378,11 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/issues/:issueKey', { schema: { params: issueParams } }, async (request, reply) => {
     const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
-    const deletedIds = await app.db.transaction((tx) => deleteIssue(tx, project, user.id, issue));
-    for (const issueId of deletedIds)
+    const deleted = await app.db.transaction((tx) => deleteIssue(tx, project, user.id, issue));
+    await deleteStoredObjects(app.storage, deleted.storageKeys, (key, error) =>
+      request.log.warn({ err: error, key }, 'failed to delete attachment object'),
+    );
+    for (const issueId of deleted.ids)
       app.events.publish({ type: 'issue.deleted', projectKey: project.key, issueId });
     return reply.status(204).send();
   });
@@ -377,49 +393,20 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     '/issues/:issueKey/document',
     { schema: { params: issueParams, body: saveDocumentInputSchema, response: { 200: documentSchema } } },
     async (request) => {
-      const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
+      const access = await requireIssue(request, request.params.issueKey, 'issues.write');
+      const { issue } = access;
       const { content, version } = request.body;
-      const { row, addedUserIds } = await app.db.transaction(async (tx) => {
-        const [updated] = await tx
-          .update(documents)
-          .set({
-            content,
-            ...documentDerived(content),
-            version: sql`${documents.version} + 1`,
-            updatedAt: new Date(),
-            updatedBy: user.id,
-          })
-          .where(
-            and(
-              eq(documents.version, version),
-              eq(
-                documents.id,
-                sql`(select ${issues.documentId} from ${issues} where ${issues.id} = ${issue.id})`,
-              ),
-            ),
-          )
-          .returning({
-            id: documents.id,
-            content: documents.content,
-            version: documents.version,
-            updatedAt: documents.updatedAt,
-          });
-        if (!updated) throw new AppError('VERSION_CONFLICT');
-        await tx.update(issues).set({ updatedAt: new Date() }).where(eq(issues.id, issue.id));
-        await refreshIssueSearchVector(tx, issue.id);
-        const people = await projectPeople(tx, project);
-        const refs = await extractAndStoreRefs(tx, { documentId: updated.id }, content, people, issue.id);
-        return { row: updated, addedUserIds: refs.addedUserIds };
-      });
-      issueChanged(project.key, issue.id);
-      if (addedUserIds.length) {
-        await notifyUsers(app, {
-          userIds: addedUserIds,
-          type: 'mention',
-          issueId: issue.id,
-          actorId: user.id,
-        });
-      }
+      const [owner] = await app.db
+        .select({ documentId: issues.documentId })
+        .from(issues)
+        .where(eq(issues.id, issue.id))
+        .limit(1);
+      const row = await replaceDocumentContent(
+        app,
+        await collabContext(app, request.auth!, owner!.documentId),
+        content,
+        version,
+      );
       return {
         documentId: row.id,
         content: row.content,
@@ -457,6 +444,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
       const internal = request.body.internal ?? false;
       if (internal && user.workspaceRole === 'guest') throw new AppError('FORBIDDEN');
+      parseDocContent(request.body.body, 'body');
       const { comment, mentioned, commentRecipients } = await app.db.transaction(async (tx) => {
         const [created] = await tx
           .insert(comments)
@@ -534,6 +522,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
         .where(and(eq(comments.id, request.params.commentId), eq(comments.issueId, issue.id)));
       if (!current || (user.workspaceRole === 'guest' && current.internal)) throw new AppError('NOT_FOUND');
       if (current.authorId !== user.id) throw new AppError('NOT_AUTHOR');
+      parseDocContent(request.body.body, 'body');
       const mentioned = await app.db.transaction(async (tx) => {
         await tx
           .update(comments)
@@ -609,6 +598,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const target = await requireIssue(request, request.body.targetKey, 'project.view').catch(() => {
         throw new AppError('INVALID_REFERENCE', { field: 'target' });
       });
+      assertProjectWritable(target.project);
       if (target.issue.id === issue.id) throw new AppError('INVALID_REFERENCE', { field: 'target' });
       await app.db.transaction(async (tx) => {
         await tx
@@ -656,9 +646,10 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
       const [page] = await app.db.select().from(pages).where(eq(pages.id, request.body.pageId)).limit(1);
       if (!page) throw new AppError('INVALID_REFERENCE', { field: 'pageId' });
-      await requireProject(request, { id: page.projectId }, 'project.view').catch(() => {
+      const pageAccess = await requireProject(request, { id: page.projectId }, 'project.view').catch(() => {
         throw new AppError('INVALID_REFERENCE', { field: 'pageId' });
       });
+      assertProjectWritable(pageAccess.project);
       await app.db
         .insert(issuePages)
         .values({ issueId: issue.id, pageId: page.id, createdBy: user.id })
@@ -808,6 +799,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           .where(
             and(
               access,
+              isNull(projects.archivedAt),
               or(
                 sql`${issues.searchVector} @@ ${tsQuery}`,
                 ilike(issues.title, pattern),
@@ -826,7 +818,13 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
         app.db
           .select({ id: projects.id, key: projects.key, name: projects.name })
           .from(projects)
-          .where(and(access, or(ilike(projects.name, pattern), ilike(projects.key, pattern))))
+          .where(
+            and(
+              access,
+              isNull(projects.archivedAt),
+              or(ilike(projects.name, pattern), ilike(projects.key, pattern)),
+            ),
+          )
           .orderBy(asc(projects.name))
           .limit(10),
         app.db
@@ -839,7 +837,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           })
           .from(pages)
           .innerJoin(projects, eq(projects.id, pages.projectId))
-          .where(and(access, ilike(pages.title, pattern)))
+          .where(and(access, isNull(projects.archivedAt), ilike(pages.title, pattern)))
           .orderBy(desc(pages.updatedAt))
           .limit(10),
       ]);

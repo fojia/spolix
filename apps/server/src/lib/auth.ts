@@ -28,8 +28,10 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
     }
     const bearer = request.headers.authorization;
     if (bearer?.startsWith('Bearer ')) {
-      const user = await resolveApiToken(app.db, bearer.slice(7));
-      if (user) request.auth = { sessionId: `token:${user.id}`, user };
+      const resolved = await resolveApiToken(app.db, bearer.slice(7));
+      if (resolved) {
+        request.auth = { sessionId: `token:${resolved.tokenId}`, user: resolved.user };
+      }
     }
   });
 });

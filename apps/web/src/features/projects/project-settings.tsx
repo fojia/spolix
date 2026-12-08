@@ -1,5 +1,6 @@
 import {
   AUTOMATION_SET_FIELDS,
+  IMPORT_MAX_CHARS,
   type AutomationAction,
   type AutomationRule,
   ISSUE_LEVELS,
@@ -70,15 +71,21 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }) {
     <div className="grid max-w-3xl gap-6">
       <h2 className="text-lg font-semibold">{t('settings.title')}</h2>
       <GeneralSettings project={project} />
-      <FeatureSettings project={project} />
-      <MemberSettings project={project} />
-      <StatusSettings project={project} />
-      <TypeSettings project={project} />
-      <LabelSettings project={project} />
-      <FieldSettings project={project} />
-      <AutomationSettings project={project} />
-      <WebhookSettings project={project} />
-      <ImportSettings project={project} />
+      {project.archived ? (
+        <MemberSettings project={project} />
+      ) : (
+        <>
+          <FeatureSettings project={project} />
+          <MemberSettings project={project} />
+          <StatusSettings project={project} />
+          <TypeSettings project={project} />
+          <LabelSettings project={project} />
+          <FieldSettings project={project} />
+          <AutomationSettings project={project} />
+          <WebhookSettings project={project} />
+          <ImportSettings project={project} />
+        </>
+      )}
     </div>
   );
 }
@@ -95,6 +102,18 @@ function GeneralSettings({ project }: { project: ProjectContext }) {
     leadId: p.leadId ?? '',
   });
   const update = useProjectMutation<UpdateProjectInput>(project, (input) => ['PATCH', '', input]);
+  if (p.archivedAt) {
+    return (
+      <Section title={t('settings.general')}>
+        <FormError>{errorMessage(update.error)}</FormError>
+        <div>
+          <Button type="button" variant="outline" onClick={() => update.mutate({ archived: false })}>
+            {t('settings.unarchive')}
+          </Button>
+        </div>
+      </Section>
+    );
+  }
   return (
     <Section title={t('settings.general')}>
       <form
@@ -998,6 +1017,9 @@ function AutomationSettings({ project }: { project: ProjectContext }) {
                   aria-label={t('automation.value')}
                   className="h-9 w-32"
                   type={a.field === 'estimate' ? 'number' : 'date'}
+                  min={a.field === 'estimate' ? 0 : undefined}
+                  max={a.field === 'estimate' ? 1000 : undefined}
+                  step={a.field === 'estimate' ? 1 : undefined}
                   value={a.value}
                   onChange={(e) => setAction(i, { value: e.target.value })}
                 />
@@ -1049,8 +1071,10 @@ function AutomationSettings({ project }: { project: ProjectContext }) {
 
 function ImportSettings({ project }: { project: ProjectContext }) {
   const { t } = useTranslation('projects');
+  const errorMessage = useErrorMessage();
   const [source, setSource] = useState<'jira-csv' | 'trello'>('jira-csv');
   const [file, setFile] = useState<File | null>(null);
+  const [clientError, setClientError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<{
     created: number;
     skipped: number;
@@ -1087,9 +1111,23 @@ function ImportSettings({ project }: { project: ProjectContext }) {
           className="h-9 flex-1"
           type="file"
           accept={source === 'jira-csv' ? '.csv,text/csv' : '.json,application/json'}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setClientError(null);
+          }}
         />
-        <Button type="button" disabled={!file || run.isPending} onClick={() => run.mutate()}>
+        <Button
+          type="button"
+          disabled={!file || run.isPending}
+          onClick={() => {
+            if (file!.size > IMPORT_MAX_CHARS) {
+              setClientError(new ApiError('PAYLOAD_TOO_LARGE', 413));
+              return;
+            }
+            setClientError(null);
+            run.mutate();
+          }}
+        >
           {t('import.run')}
         </Button>
       </div>
@@ -1099,7 +1137,7 @@ function ImportSettings({ project }: { project: ProjectContext }) {
           {result.errors.length > 0 && ` · ${t('import.errors', { count: result.errors.length })}`}
         </p>
       )}
-      {run.isError && <FormError>{String(run.error)}</FormError>}
+      <FormError>{errorMessage(clientError ?? run.error)}</FormError>
     </Section>
   );
 }

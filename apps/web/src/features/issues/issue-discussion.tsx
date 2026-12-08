@@ -102,8 +102,8 @@ function Comments({
           issueKey={issueKey}
           project={project}
           mentionUsers={mentionUsers}
-          canEdit={comment.authorId === me?.user.id}
-          canDelete={comment.authorId === me?.user.id || project.canManage}
+          canEdit={project.canWrite && comment.authorId === me?.user.id}
+          canDelete={project.canWrite && (comment.authorId === me?.user.id || project.canManage)}
           onChanged={refresh}
         />
       ))}
