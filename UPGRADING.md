@@ -6,7 +6,7 @@ required manual steps are listed per version at the bottom of this file; read th
 upgrading, especially when skipping versions.
 
 Before every upgrade, make sure you have a backup you could restore
-([README](README.md#backup-restore-and-operations)). Set `BACKUP_BEFORE_MIGRATION=true`
+([administration guide](ADMIN.md#backups-and-restore)). Set `BACKUP_BEFORE_MIGRATION=true`
 in `.env` so the app writes a backup automatically before applying pending migrations.
 
 ## Docker compose

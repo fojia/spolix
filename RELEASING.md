@@ -42,5 +42,5 @@ delete the release and the tag (`gh release delete v0.x.y --cleanup-tag`) and pu
 
 The canonical repository is `github.com/fojia/spolix`. GitHub Actions workflows use
 `${{ github.repository }}` dynamically and work under any owner; the functional
-references (compose image defaults, `UPDATE_CHECK_REPO`, README, helm values,
+references (compose image defaults, `UPDATE_CHECK_REPO`, README/ADMIN.md, helm values,
 `APP_REPO_URL`) are already set to `fojia/spolix`.
