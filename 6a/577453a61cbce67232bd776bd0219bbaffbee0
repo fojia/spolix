@@ -1,0 +1,149 @@
+AGENTS.md
+  s_95edb1b2538d8e::t_db8287f7f253da 20
+CHANGELOG.md
+  s_95edb1b2538d8e::t_de52219a9af952 13-34
+README.md
+  s_95edb1b2538d8e::t_f31bec29c10f40 125-126,352-354,366
+UPGRADING.md
+  s_95edb1b2538d8e::t_3771149d61feb2 47-52
+apps/server/drizzle/0014_integer_estimates.sql
+  s_95edb1b2538d8e::t_d2ed10aa800fe5 1
+apps/server/drizzle/meta/0014_snapshot.json
+  s_95edb1b2538d8e::t_b1d4d4507b5e32 1-3194
+apps/server/drizzle/meta/_journal.json
+  s_95edb1b2538d8e::t_7636101bf3ad45 102-108
+apps/server/src/app.ts
+  s_95edb1b2538d8e::t_d8a081122d795c 22,24,29,64,98,130,171-175
+apps/server/src/cli.ts
+  s_95edb1b2538d8e::t_508c11090da3c3 9,12,27-28,188-211,253-255
+apps/server/src/db/schema.ts
+  s_95edb1b2538d8e::t_6c76d8e6645027 281
+apps/server/src/lib/auth.ts
+  s_95edb1b2538d8e::t_7698a3f6c58181 31-34
+apps/server/src/lib/automation.ts
+  s_95edb1b2538d8e::t_5b9b4be085b4aa 16
+apps/server/src/lib/backup.ts
+  s_95edb1b2538d8e::t_305d9120df2226 8,26-32,34-42,44,71,84-85,91
+apps/server/src/lib/collab.ts
+  s_95edb1b2538d8e::t_5b5b38630ee81a 6,18,23-24,40,106-175,182,194-201,270-328
+apps/server/src/lib/doc-schema.ts
+  s_95edb1b2538d8e::t_c2a993f9759dbf 1,3,8,54-65
+apps/server/src/lib/errors.ts
+  s_95edb1b2538d8e::t_7f01d3b2973d19 17-18
+apps/server/src/lib/events.ts
+  s_95edb1b2538d8e::t_58be6f0664b672 4-5,18-26
+apps/server/src/lib/import.ts
+  s_95edb1b2538d8e::t_aa72da52dcfa5e 306,308-312
+apps/server/src/lib/issues.ts
+  s_95edb1b2538d8e::t_9fced82a6c4c8e 12,26,196,469,479,481-485,496
+apps/server/src/lib/origin.ts
+  s_95edb1b2538d8e::t_f8e9bcbe649ede 2,5-11,13,17-20
+apps/server/src/lib/project-access.ts
+  s_95edb1b2538d8e::t_c1979d8a548e36 55-58,63,69
+apps/server/src/lib/sessions.ts
+  s_95edb1b2538d8e::t_30c38b2a46f8ca 1,5-6,58-78
+apps/server/src/lib/storage-gc.ts
+  s_95edb1b2538d8e::t_e7d1695eeb939b 1-28
+apps/server/src/lib/storage.ts
+  s_95edb1b2538d8e::t_53ea5c24c08600 19-20,26,62-69,81,89,92,94,96,99,119-124,194-198,208-212,215,233-244
+apps/server/src/lib/tokens.ts
+  s_95edb1b2538d8e::t_57751db55775ad 26
+apps/server/src/modules/attachments.ts
+  s_95edb1b2538d8e::t_49d7f08c02ad4f 11,121,159
+apps/server/src/modules/auth.ts
+  s_95edb1b2538d8e::t_5829e90b142f3d 51-54,92
+apps/server/src/modules/collab.ts
+  s_95edb1b2538d8e::t_e417b53770eca2 2,14,24
+apps/server/src/modules/import.ts
+  s_95edb1b2538d8e::t_96be944e97a3b7 1,9-10,14,26
+apps/server/src/modules/issues.ts
+  s_95edb1b2538d8e::t_8305e24d952b6a 24,45-46,67-73,352,358-359,362-365,367,369-372,381-385,396-397,399-409,447,525,601,649,652,802,821-827,840
+apps/server/src/modules/pages.ts
+  s_95edb1b2538d8e::t_20167abd9dba24 16-17,20-21,112,114,211-213,215-216,230,232,235,238-239,254,283,285-290
+apps/server/src/modules/project-config.ts
+  s_95edb1b2538d8e::t_e2e2f9c63d8bc9 363,384,420-429
+apps/server/src/modules/projects.ts
+  s_95edb1b2538d8e::t_b1b5f56f54316e 146-148,207-211,220-222,232,241-243,256,265-267,274
+apps/server/src/modules/realtime.ts
+  s_95edb1b2538d8e::t_94cb656685571f 6-7,10,14-15,19-20,24,28-31,34-66,74-82,84,101-102,110-111,113
+apps/server/src/modules/users.ts
+  s_95edb1b2538d8e::t_5420f4aefed271 85,117
+apps/server/src/modules/views.ts
+  s_95edb1b2538d8e::t_dade0c6a3abadc 31-36,242,268,325
+apps/server/test/archived-projects.test.ts
+  s_95edb1b2538d8e::t_85d9f4f20609bf 1-147
+apps/server/test/attachments.test.ts
+  s_95edb1b2538d8e::t_fc858e329368c8 99-100,105-140
+apps/server/test/automation.test.ts
+  s_95edb1b2538d8e::t_8f015bb48b6abf 46-75
+apps/server/test/backup.test.ts
+  s_95edb1b2538d8e::t_3328fa2159d720 13,24,88-99,102,120
+apps/server/test/cli.test.ts
+  s_95edb1b2538d8e::t_f15522d40d7535 143-144
+apps/server/test/collab-ws.test.ts
+  s_95edb1b2538d8e::t_04725e18d60afe 5-6,8,33-84,158-269
+apps/server/test/import.test.ts
+  s_95edb1b2538d8e::t_6b1a2d2486d8d0 7,125-144
+apps/server/test/issues.test.ts
+  s_95edb1b2538d8e::t_bfe6c85804b827 68-83,251-338,387-395
+apps/server/test/migrations.test.ts
+  s_95edb1b2538d8e::t_a15ea4b80c2beb 191-247
+apps/server/test/origin.test.ts
+  s_95edb1b2538d8e::t_23914dc940aaf1 1-87
+apps/server/test/pages.test.ts
+  s_95edb1b2538d8e::t_7b9c577812d5cd 1,3,7,37-53,271-277,280-332
+apps/server/test/realtime.test.ts
+  s_95edb1b2538d8e::t_768ae5369fa879 1,4-5,7,13,15-35,107-203
+apps/server/test/storage.test.ts
+  s_95edb1b2538d8e::t_ed7bcb5b4d9b5c 1,8,44-47,56-79,104-106
+apps/server/test/yjs-collab.test.ts
+  s_95edb1b2538d8e::t_8ed27bf728ac50 4-5,34-35,60-142
+apps/web/src/features/issues/issue-discussion.tsx
+  s_95edb1b2538d8e::t_94e1cbead5bd1a 105-106
+apps/web/src/features/issues/issue-properties.tsx
+  s_95edb1b2538d8e::t_76d15ec22ece56 138,144,158
+apps/web/src/features/palette/command-palette.tsx
+  s_95edb1b2538d8e::t_88aeade98e0579 57-59
+apps/web/src/features/projects/project-layout.tsx
+  s_95edb1b2538d8e::t_78bdcd1a05c7c8 63-67,81-85
+apps/web/src/features/projects/project-settings.tsx
+  s_95edb1b2538d8e::t_91229edfca7024 3,74-88,105-116,1020-1022,1074,1077,1114-1117,1119-1130,1140
+apps/web/src/features/projects/use-project.ts
+  s_95edb1b2538d8e::t_a1aab6547e6a3a 17,22-25,37,39
+apps/web/src/features/unit-logic.test.ts
+  s_95edb1b2538d8e::t_3b9982396b8dd7 9,20-28
+apps/web/src/features/views/view-page.tsx
+  s_95edb1b2538d8e::t_89836851ffdf05 233-234,467-471
+deploy/helm/spolix/values.yaml
+  s_95edb1b2538d8e::t_0db2f6fd368104 24
+packages/i18n/src/locales/en/errors.json
+  s_95edb1b2538d8e::t_a93ed9e7996e41 7-8
+packages/i18n/src/locales/en/projects.json
+  s_95edb1b2538d8e::t_cd3e7f64a23bca 7
+packages/i18n/src/locales/ru/errors.json
+  s_95edb1b2538d8e::t_e8bd10450549d1 7-8
+packages/i18n/src/locales/ru/projects.json
+  s_95edb1b2538d8e::t_0220a411c5657d 7
+packages/shared/src/app.ts
+  s_95edb1b2538d8e::t_6b04138962bc5a 6-8
+packages/shared/src/domain.ts
+  s_95edb1b2538d8e::t_83b8fd3a129616 307
+packages/shared/src/errors.ts
+  s_95edb1b2538d8e::t_1ac912d371a4c5 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a577453a61cbce67232bd776bd0219bbaffbee0",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
