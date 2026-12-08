@@ -7,11 +7,9 @@ export function LogoMark({ className }: { className?: string }) {
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <rect width="32" height="32" rx="7" className="fill-primary" />
       <g className="fill-primary-foreground">
-        <rect x="8" y="8" width="16" height="4" rx="1" />
-        <rect x="8" y="8" width="4" height="10" rx="1" />
-        <rect x="8" y="14" width="16" height="4" rx="1" />
-        <rect x="20" y="14" width="4" height="10" rx="1" />
-        <rect x="8" y="20" width="16" height="4" rx="1" />
+        <path d="M9 8h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H12v2h11a1 1 0 0 1 1 1v5h-4v-2H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+        <path d="M9 20h11v4H9a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z" />
+        <rect x="21" y="22" width="5" height="2" rx=".5" />
       </g>
     </svg>
   );
