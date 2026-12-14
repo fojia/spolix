@@ -22,6 +22,28 @@ const { app, db } = await useTestApp({
   },
 });
 
+const restrictedClientId = `restricted-client-${randomUUID()}`;
+const { app: restrictedApp } = await useTestApp({
+  env: {
+    APP_URL: appUrl,
+    OIDC_ISSUER: idp.issuer,
+    OIDC_CLIENT_ID: restrictedClientId,
+    OIDC_CLIENT_SECRET: clientSecret,
+    OIDC_ALLOWED_DOMAINS: ' Example.COM, sub.example.com ',
+  },
+});
+
+const noProvisionClientId = `no-provision-client-${randomUUID()}`;
+const { app: noProvisionApp } = await useTestApp({
+  env: {
+    APP_URL: appUrl,
+    OIDC_ISSUER: idp.issuer,
+    OIDC_CLIENT_ID: noProvisionClientId,
+    OIDC_CLIENT_SECRET: clientSecret,
+    OIDC_AUTO_PROVISION: 'false',
+  },
+});
+
 const publicClientId = `public-client-${randomUUID()}`;
 const publicRedirectUri = 'https://proxy.example.com/sso/callback';
 const { app: publicApp } = await useTestApp({
@@ -94,7 +116,7 @@ describe('oidc sso', () => {
   it('reports OIDC as configured', async () => {
     const providers = await app.inject({ method: 'GET', url: '/api/v1/auth/providers' });
     expect(providers.statusCode).toBe(200);
-    expect(providers.json()).toEqual({ oidc: true, ldap: false });
+    expect(providers.json()).toEqual({ oidc: true, ldap: false, passwordReset: false });
   });
 
   it('normalizes a trailing slash in APP_URL for the default redirect URI', () => {
@@ -199,6 +221,66 @@ describe('oidc sso', () => {
     expect(rows[0]!.passwordHash).toBeTruthy();
   });
 
+  it('provisions allowed domains case-insensitively and rejects new users from other domains', async () => {
+    await setupWorkspace(restrictedApp);
+
+    const allowed = await completeFlow({ email: 'New.User@EXAMPLE.COM', name: 'Allowed' }, restrictedApp);
+    expect(allowed.callback.statusCode).toBe(302);
+    expect(allowed.callback.headers.location).toBe('/');
+    const [created] = await db.select().from(users).where(eq(users.email, 'new.user@example.com'));
+    expect(created).toBeTruthy();
+
+    const rejected = await completeFlow({ email: 'outsider@evil.example.com' }, restrictedApp);
+    expect(rejected.callback.statusCode).toBe(302);
+    expect(rejected.callback.headers.location).toBe('/login?error=oidc_not_allowed');
+    expect(rejected.callback.cookies.some((cookie) => cookie.name === 'sid' && cookie.value)).toBe(false);
+    expect(await db.select().from(users).where(eq(users.email, 'outsider@evil.example.com'))).toHaveLength(0);
+  });
+
+  it('lets an existing user sign in through SSO regardless of domain restrictions', async () => {
+    await setupWorkspace(restrictedApp);
+    await db
+      .insert(users)
+      .values({ email: 'existing@outside.test', name: 'Existing', locale: 'en', workspaceRole: 'member' });
+
+    const { callback } = await completeFlow({ email: 'Existing@Outside.Test' }, restrictedApp);
+    expect(callback.statusCode).toBe(302);
+    expect(callback.headers.location).toBe('/');
+    expect(sessionCookie(callback)).toContain('sid=');
+  });
+
+  it('rejects only new users when OIDC auto-provisioning is disabled', async () => {
+    await setupWorkspace(noProvisionApp);
+    await db
+      .insert(users)
+      .values({ email: 'member@outside.test', name: 'Invited', locale: 'en', workspaceRole: 'member' });
+
+    const rejected = await completeFlow({ email: 'new@example.com' }, noProvisionApp);
+    expect(rejected.callback.statusCode).toBe(302);
+    expect(rejected.callback.headers.location).toBe('/login?error=oidc_not_allowed');
+    expect(await db.select().from(users).where(eq(users.email, 'new@example.com'))).toHaveLength(0);
+
+    const existing = await completeFlow({ email: 'member@outside.test' }, noProvisionApp);
+    expect(existing.callback.statusCode).toBe(302);
+    expect(existing.callback.headers.location).toBe('/');
+  });
+
+  it('parses OIDC domain restrictions and rejects invalid entries', async () => {
+    const base = {
+      DATABASE_URL: 'postgres://app:app@localhost:5433/app_test',
+      NODE_ENV: 'test' as const,
+      OIDC_ISSUER: idp.issuer,
+      OIDC_CLIENT_ID: clientId,
+    };
+    const parsed = loadConfig({ ...base, OIDC_ALLOWED_DOMAINS: ' Example.COM,sub.example.com,example.com ' });
+    expect(parsed.OIDC_ALLOWED_DOMAINS).toEqual(['example.com', 'sub.example.com']);
+    expect(parsed.OIDC_AUTO_PROVISION).toBe(true);
+    expect(loadConfig({ ...base, OIDC_AUTO_PROVISION: 'false' }).OIDC_AUTO_PROVISION).toBe(false);
+    for (const value of ['localhost', 'user@example.com', 'bad domain.example']) {
+      expect(() => loadConfig({ ...base, OIDC_ALLOWED_DOMAINS: value })).toThrow(/OIDC_ALLOWED_DOMAINS/);
+    }
+  });
+
   it('rejects missing or mismatched state and missing or malformed transaction cookies', async () => {
     const flow = await startFlow();
     const state = flow.authorizationUrl.searchParams.get('state')!;
@@ -291,6 +373,42 @@ describe('oidc sso', () => {
     expectOidcFailure(callback);
     const rows = await db.select().from(sessions).where(eq(sessions.userId, inactive!.id));
     expect(rows).toHaveLength(0);
+  });
+
+  it('provisions a new account for the former email of a deleted user', async () => {
+    const admin = await setupWorkspace(app);
+    const email = 'deleted-sso@example.com';
+    const first = await completeFlow({ email, name: 'Original SSO' });
+    expect(first.callback.headers.location).toBe('/');
+    const firstMe = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { cookie: sessionCookie(first.callback) },
+    });
+    const firstId = firstMe.json().user.id as string;
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/users/${firstId}`,
+      headers: { cookie: admin },
+    });
+    expect(deleted.statusCode).toBe(204);
+
+    const second = await completeFlow({ email, name: 'Replacement SSO' });
+    expect(second.callback.statusCode).toBe(302);
+    expect(second.callback.headers.location).toBe('/');
+    const secondMe = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { cookie: sessionCookie(second.callback) },
+    });
+    expect(secondMe.statusCode).toBe(200);
+    expect(secondMe.json().user).toMatchObject({ email, name: 'Replacement SSO' });
+    expect(secondMe.json().user.id).not.toBe(firstId);
+    expect(await db.select().from(users).where(eq(users.email, email))).toHaveLength(1);
+    const [oldRow] = await db.select().from(users).where(eq(users.id, firstId));
+    expect(oldRow).toMatchObject({ email: `deleted-${firstId}@deleted.invalid`, isActive: false });
+    expect(oldRow!.deletedAt).toBeInstanceOf(Date);
   });
 
   it('does not provision users before workspace setup', async () => {

@@ -48,4 +48,17 @@ describe('documentTaskCounts', () => {
       taskDone: 1,
     });
   });
+
+  it('ignores image atoms in extracted search text', () => {
+    expect(
+      documentDerived({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'before' }] },
+          { type: 'image', attrs: { attachmentId: crypto.randomUUID(), alt: 'not indexed' } },
+          { type: 'paragraph', content: [{ type: 'text', text: 'after' }] },
+        ],
+      }).contentText,
+    ).toBe('before after');
+  });
 });

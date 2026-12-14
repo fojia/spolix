@@ -87,6 +87,7 @@ describe.skipIf(!LDAP_URL)('LDAP authentication integration', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/auth/providers' })).json()).toEqual({
       oidc: false,
       ldap: true,
+      passwordReset: false,
     });
   });
 

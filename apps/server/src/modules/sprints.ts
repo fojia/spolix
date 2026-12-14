@@ -331,6 +331,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
         ];
       });
 
+      const ws = await getWorkspace(app.db);
       const unit = access.project.features.estimates ? ('points' as const) : ('issues' as const);
       const { ideal, actual } = computeBurndown({
         sprintId: sprint.id,
@@ -340,6 +341,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
         events,
         unit,
         until: sprint.completedAt ?? new Date(),
+        timeZone: ws?.timeZone ?? 'UTC',
         ignored: new Set(subtasks.map((s) => s.id)),
       });
       return { unit, startDate: sprint.startDate, endDate: sprint.endDate, ideal, actual };

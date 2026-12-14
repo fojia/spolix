@@ -18,6 +18,7 @@ import { documentDerived, EMPTY_DOC } from './documents.ts';
 import { docSchema, parseDocContent } from './doc-schema.ts';
 import { AppError } from './errors.ts';
 import { extractAndStoreRefs, notifyUsers } from './notify.ts';
+import { recordPageVersion } from './page-versions.ts';
 import { effectiveRole, projectPeople } from './project-access.ts';
 import { refreshIssueSearchVector } from './search-vector.ts';
 import { refreshAuth, resolveSession, SESSION_COOKIE } from './sessions.ts';
@@ -37,7 +38,14 @@ export type CollabOwner =
     }
   | { kind: 'page'; pageId: string; pageTitle: string; project: ProjectRow };
 
-export type CollabContext = { user: UserRow; sessionId: string; documentId: string; owner: CollabOwner };
+export type CollabContext = {
+  user: UserRow;
+  sessionId: string;
+  documentId: string;
+  owner: CollabOwner;
+  /** Restore flows record versions explicitly instead of through the store hook. */
+  skipPageVersion?: boolean;
+};
 
 type OwnerRow = {
   documentId: string;
@@ -244,13 +252,29 @@ export function createCollabServer(app: FastifyInstance) {
           await tx.update(issues).set({ updatedAt: new Date() }).where(eq(issues.id, owner.issueId));
           await refreshIssueSearchVector(tx, owner.issueId);
         } else {
-          await tx.update(pages).set({ updatedAt: new Date() }).where(eq(pages.id, owner.pageId));
+          const [page] = await tx
+            .update(pages)
+            .set({ updatedAt: new Date() })
+            .where(eq(pages.id, owner.pageId))
+            .returning({ title: pages.title });
+          if (page && !context.skipPageVersion)
+            await recordPageVersion(tx, {
+              pageId: owner.pageId,
+              title: page.title,
+              content,
+              authorId: user.id,
+            });
         }
         return refs.addedUserIds;
       });
 
       if (owner.kind === 'issue') {
-        app.events.publish({ type: 'issue.changed', projectKey: owner.project.key, issueId: owner.issueId });
+        app.events.publish({
+          type: 'issue.changed',
+          projectKey: owner.project.key,
+          issueId: owner.issueId,
+          source: 'document',
+        });
       } else {
         app.events.publish({ type: 'project.changed', projectKey: owner.project.key });
       }
@@ -281,7 +305,11 @@ export function createCollabServer(app: FastifyInstance) {
     checking.add(connection);
     try {
       const context = connection.context;
-      const user = await refreshAuth(app.db, { sessionId: context.sessionId, user: context.user });
+      const user = await refreshAuth(app.db, {
+        sessionId: context.sessionId,
+        user: context.user,
+        via: 'session',
+      });
       if (!user) {
         connection.close({ code: 4401, reason: 'Unauthorized' });
         return;

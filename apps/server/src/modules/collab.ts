@@ -7,7 +7,7 @@ import { originAllowed } from '../lib/origin.ts';
  */
 export const collabRoutes: FastifyPluginAsync = async (app) => {
   app.get('/collab', { websocket: true }, (socket, request) => {
-    if (!request.auth?.user) {
+    if (!request.auth?.user || request.auth.via === 'token') {
       socket.close(4401, 'UNAUTHORIZED');
       return;
     }

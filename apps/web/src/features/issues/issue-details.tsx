@@ -1,4 +1,4 @@
-import { type Issue, type IssueDocument, parseIssueKey } from '@app/shared';
+import { type Attachment, type Issue, type IssueDocument, parseIssueKey } from '@app/shared';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { FormError } from '@/components/form.tsx';
 import { TypeIcon } from '@/components/issue-icons.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { api } from '@/lib/api.ts';
+import { api, uploadFile } from '@/lib/api.ts';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { useDocumentTitle } from '@/lib/use-document-title.ts';
 import { issueQuery, meQuery } from '@/lib/queries.ts';
@@ -184,7 +184,7 @@ export function IssueDetailsView({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-8 max-sm:size-9"
               title={`${t('prevIssue')} (${prev})`}
               onClick={() => onOpen(prev)}
             >
@@ -195,7 +195,7 @@ export function IssueDetailsView({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-8 max-sm:size-9"
               title={`${t('nextIssue')} (${next})`}
               onClick={() => onOpen(next)}
             >
@@ -206,7 +206,7 @@ export function IssueDetailsView({
           <Button
             variant="ghost"
             size="icon"
-            className={cn('size-8', inspector && 'bg-accent text-foreground')}
+            className={cn('size-8 max-sm:size-9', inspector && 'bg-accent text-foreground')}
             title={t('inspector')}
             aria-label={t('inspector')}
             aria-pressed={inspector}
@@ -217,7 +217,7 @@ export function IssueDetailsView({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8"
+            className="size-8 max-sm:size-9"
             title={copied ? tc('actions.copied') : t('copyLink')}
             onClick={async () => {
               await navigator.clipboard.writeText(
@@ -230,7 +230,7 @@ export function IssueDetailsView({
           </Button>
           {onClose && (
             <Link to="/issues/$issueKey" params={{ issueKey: issue.key }} title={t('openFull')}>
-              <Button variant="ghost" size="icon" className="size-8">
+              <Button variant="ghost" size="icon" className="size-8 max-sm:size-9">
                 <Maximize2 className="size-4" />
               </Button>
             </Link>
@@ -239,7 +239,7 @@ export function IssueDetailsView({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-8 max-sm:size-9"
               title={t('duplicate')}
               disabled={clone.isPending}
               onClick={() => clone.mutate()}
@@ -251,7 +251,7 @@ export function IssueDetailsView({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-8 max-sm:size-9"
               title={t('delete')}
               onClick={() => confirm(t('deleteConfirm', { key: issue.key })) && remove.mutate()}
             >
@@ -259,7 +259,13 @@ export function IssueDetailsView({
             </Button>
           )}
           {onClose && (
-            <Button variant="ghost" size="icon" className="size-8" title={t('close')} onClick={onClose}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 max-sm:size-9"
+              title={t('close')}
+              onClick={onClose}
+            >
               <X className="size-4" />
             </Button>
           )}
@@ -316,6 +322,12 @@ export function IssueDetailsView({
         }
         onLinkClick={openDocLink}
         projectKey={projectKey}
+        uploadImage={
+          project.canWrite
+            ? async (file) =>
+                (await uploadFile<Attachment>(`/issues/${issueKey}/attachments?inline=true`, file)).id
+            : undefined
+        }
         collab={
           project.canWrite && me?.user
             ? { documentId: details.document.documentId, user: { id: me.user.id, name: me.user.name } }

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import {
   ArrowDown,
+  FileUp,
   ArrowUp,
   FileText,
   FolderInput,
@@ -13,12 +14,14 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/empty-state.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Menu, MenuItem } from '@/components/ui/menu.tsx';
 import { api } from '@/lib/api.ts';
+import { useErrorMessage } from '@/lib/use-error-message.ts';
+import { extractTitle, parseMarkdown } from '../editor/markdown.ts';
 import { pagesQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
 import { useProject } from '../projects/use-project.ts';
@@ -56,6 +59,41 @@ export function PageTree({ projectKey }: { projectKey: string }) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsed(projectKey));
+  const fileInput = useRef<HTMLInputElement>(null);
+  const errorMessage = useErrorMessage();
+  const [importing, setImporting] = useState<{ total: number; done: number } | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+
+  const importFiles = async (files: File[]) => {
+    setImportErrors([]);
+    setImporting({ total: files.length, done: 0 });
+    const errors: string[] = [];
+    for (const file of files) {
+      try {
+        if (file.size > 2 * 1024 * 1024) {
+          errors.push(`${file.name}: ${t('import.tooLarge')}`);
+          setImporting({ total: files.length, done: files.indexOf(file) + 1 });
+          continue;
+        }
+        const markdown = await file.text();
+        const { title, content } = extractTitle(parseMarkdown(markdown));
+        await api(`/projects/${projectKey}/pages`, {
+          method: 'POST',
+          body: {
+            title: title ?? file.name.replace(/\.(md|markdown)$/i, ''),
+            parentId: null,
+            content,
+          },
+        });
+      } catch (error) {
+        errors.push(`${file.name}: ${errorMessage(error)}`);
+      }
+      setImporting({ total: files.length, done: files.indexOf(file) + 1 });
+    }
+    setImporting(null);
+    setImportErrors(errors);
+    await queryClient.invalidateQueries({ queryKey: ['pages', projectKey] });
+  };
 
   const childrenOf = useMemo(() => {
     const map = new Map<string | null, Page[]>();
@@ -188,6 +226,10 @@ export function PageTree({ projectKey }: { projectKey: string }) {
               <FileText className="size-4 shrink-0 text-muted-foreground" />
               {t('tree.blank')}
             </MenuItem>
+            <MenuItem className={rowMenuItemClass} onClick={() => fileInput.current?.click()}>
+              <FileUp className="size-4 shrink-0 text-muted-foreground" />
+              {t('import.menu')}
+            </MenuItem>
             {templates.map((template) => (
               <MenuItem
                 key={template.id}
@@ -201,6 +243,31 @@ export function PageTree({ projectKey }: { projectKey: string }) {
           </Menu>
         )}
       </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".md,.markdown,text/markdown"
+        multiple
+        className="hidden"
+        data-testid="markdown-import-input"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (files.length) void importFiles(files);
+        }}
+      />
+      {importing && (
+        <p className="px-1 text-xs text-muted-foreground" role="status">
+          {t('import.progress', { done: importing.done, total: importing.total })}
+        </p>
+      )}
+      {importErrors.length > 0 && (
+        <div className="grid gap-0.5 px-1 text-xs text-destructive" role="alert">
+          {importErrors.map((error) => (
+            <span key={error}>{error}</span>
+          ))}
+        </div>
+      )}
       {data.pages.length > 10 && (
         <div className="relative px-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

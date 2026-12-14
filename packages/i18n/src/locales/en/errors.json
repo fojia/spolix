@@ -6,6 +6,8 @@
   "RATE_LIMITED": "Too many attempts. Try again later",
   "PAYLOAD_TOO_LARGE": "The file or request is too large.",
   "PROJECT_ARCHIVED": "This project is archived and read-only.",
+  "PROJECT_NOT_ARCHIVED": "Archive the project before deleting it permanently.",
+  "TRASH_RESTORE_CONFLICT": "This item cannot be restored because its original key is in use",
   "INTERNAL_ERROR": "Something went wrong",
   "SETUP_REQUIRED": "The workspace has not been set up yet",
   "SETUP_ALREADY_DONE": "The workspace is already set up",
@@ -13,8 +15,10 @@
   "LDAP_UNAVAILABLE": "LDAP authentication is temporarily unavailable",
   "WRONG_PASSWORD": "The current password is wrong",
   "EMAIL_TAKEN": "A user with this email already exists",
+  "RESET_TOKEN_INVALID": "The reset link is invalid or has expired",
   "INVITATION_INVALID": "The invitation is invalid or has expired",
   "CANNOT_MODIFY_SELF": "You can't change your own role or status",
+  "LAST_ADMIN": "You can't remove the last active administrator",
   "PROJECT_KEY_TAKEN": "A project with this key already exists",
   "INVALID_REFERENCE": "Some selected values are not available in this project",
   "INVALID_HIERARCHY": "This parent/child combination is not allowed",
@@ -26,5 +30,7 @@
   "SPRINT_INVALID_STATE": "This action isn't available for the sprint in its current state",
   "VERSION_CONFLICT": "Someone else changed this in the meantime. Reload to see the latest version",
   "NOT_AUTHOR": "Only the author can do this",
-  "NETWORK_ERROR": "Can't reach the server"
+  "NETWORK_ERROR": "Can't reach the server",
+  "TOKEN_READ_ONLY": "This API token is read-only",
+  "SESSION_REQUIRED": "This operation requires a signed-in session"
 }

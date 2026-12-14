@@ -42,7 +42,13 @@
     "fieldOptionsHint": "e.g. Low, Medium, High",
     "automation": "Automation",
     "import": "Import",
-    "webhooks": "Webhooks"
+    "webhooks": "Webhooks",
+    "dangerZone": "Danger zone",
+    "deleteHint": "Deleting an archived project is permanent and cannot be undone.",
+    "deleteButton": "Delete project permanently",
+    "deleteTitle": "Delete {{key}} permanently?",
+    "deleteDescription": "All issues, pages, attachments and history will be permanently deleted. This cannot be undone — consider making a backup first.",
+    "deleteConfirmLabel": "Type {{key}} to confirm"
   },
   "features": {
     "sprints": "Sprints",
@@ -131,6 +137,37 @@
     "secretHint": "Secret shown once — verify X-App-Signature (HMAC-SHA256).",
     "empty": "No webhooks yet",
     "lastDelivery": "Last delivery",
-    "enabled": "Enabled"
+    "enabled": "Enabled",
+    "sendTest": "Send test event",
+    "recentDeliveries": "Recent deliveries",
+    "redeliver": "Redeliver",
+    "noDeliveries": "No deliveries yet",
+    "nextRetry": "next retry",
+    "attempts": "{{count}} attempt",
+    "attempts_other": "{{count}} attempts",
+    "status": {
+      "pending": "Pending",
+      "success": "Success",
+      "failed": "Failed"
+    },
+    "eventIssueCreated": "Issue created",
+    "eventIssueUpdated": "Issue updated",
+    "eventIssueDeleted": "Issue deleted",
+    "eventProjectUpdated": "Project updated",
+    "eventCommentCreated": "Comment created",
+    "eventCommentUpdated": "Comment updated",
+    "eventCommentDeleted": "Comment deleted",
+    "attempts_one": "{{count}} attempt"
+  },
+  "trash": {
+    "title": "Trash",
+    "empty": "Trash is empty. Deleted issues and pages will appear here.",
+    "restore": "Restore",
+    "deletePermanently": "Delete permanently",
+    "purgeTitle": "Delete permanently?",
+    "purgeConfirm": "Delete {{label}} permanently? Its attachment files will be removed and this can't be undone.",
+    "deletedByAt": "Deleted by {{name}} on {{date}}",
+    "purgesIn_one": "Purges in {{count}} day",
+    "purgesIn_other": "Purges in {{count}} days"
   }
 }

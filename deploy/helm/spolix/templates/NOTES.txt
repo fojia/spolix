@@ -6,10 +6,6 @@ WARNING: no database configured — set database.url or database.existingSecret,
 {{- end }}
 {{ .Chart.Name }} {{ .Chart.AppVersion }} deployed as {{ include "app.fullname" . }}.
 
-{{- if and (gt (int .Values.replicaCount) 1) (ne .Values.storage.driver "s3") }}
-WARNING: replicaCount is greater than 1 but storage.driver is not s3. Multiple replicas require shared S3 object storage; the default uploads PVC is ReadWriteOnce.
-{{- end }}
-
 First run: open the app and complete the setup wizard (admin account).
 
 Useful commands:

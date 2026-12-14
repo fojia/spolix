@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { activity, issues, issueTypes, sprints, statuses } from '../db/schema.ts';
+import { addDays, dayKey, startOfDay } from './tz.ts';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 type Category = 'todo' | 'in_progress' | 'done';
 
 export type FlowDay = { date: string; todo: number; inProgress: number; done: number };
@@ -12,7 +12,12 @@ export type FlowDay = { date: string; todo: number; inProgress: number; done: nu
  * `activity` (issue.created + statusId changes). Statuses are mapped through the
  * current category assignment; issues deleted later are absent from the result.
  */
-export async function cumulativeFlow(db: Db, projectId: string, days = 90): Promise<FlowDay[]> {
+export async function cumulativeFlow(
+  db: Db,
+  projectId: string,
+  days = 90,
+  timeZone = 'UTC',
+): Promise<FlowDay[]> {
   days = Math.min(Math.max(days, 7), 180);
 
   const [statusRows, issueRows, eventRows] = await Promise.all([
@@ -75,18 +80,17 @@ export async function cumulativeFlow(db: Db, projectId: string, days = 90): Prom
     changes.set(row.issueId, list);
   }
 
-  const today = new Date();
-  const todayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const todayKey = dayKey(new Date(), timeZone);
   const buckets: FlowDay[] = [];
   for (let i = days - 1; i >= 0; i--) {
     buckets.push({
-      date: new Date(todayStart - i * DAY_MS).toISOString().slice(0, 10),
+      date: addDays(todayKey, -i),
       todo: 0,
       inProgress: 0,
       done: 0,
     });
   }
-  const dayEnd = (i: number) => todayStart - (days - 1 - i) * DAY_MS + DAY_MS - 1;
+  const dayEnd = (i: number) => startOfDay(addDays(buckets[i]!.date, 1), timeZone).getTime() - 1;
 
   for (const issue of issueRows) {
     const issueChanges = (changes.get(issue.id) ?? []).sort((a, b) => a.at - b.at);

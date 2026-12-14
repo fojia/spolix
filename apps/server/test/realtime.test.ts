@@ -48,7 +48,12 @@ describe('realtime', () => {
     const received = nextMessage(ws);
     await admin.ok('POST', '/projects/OPS/issues', { title: 'Not delivered' });
     const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Delivered' });
-    expect(await received).toEqual({ type: 'issue.changed', projectKey: 'WEB', issueId: issue.id });
+    expect(await received).toEqual({
+      type: 'issue.changed',
+      projectKey: 'WEB',
+      issueId: issue.id,
+      created: true,
+    });
 
     const commentEvent = nextMessage(ws);
     const comment = await admin.ok('POST', `/issues/${issue.key}/comments`, {

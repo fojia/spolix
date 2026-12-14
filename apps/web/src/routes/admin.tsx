@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '@/lib/use-document-title.ts';
 import { Brand } from '@/components/brand.tsx';
 import { Field, FormError } from '@/components/form.tsx';
+import { Dialog } from '@/components/ui/dialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Input, Select } from '@/components/ui/input.tsx';
@@ -44,11 +45,11 @@ export function AdminPage() {
   const { t } = useTranslation('admin');
   useDocumentTitle(t('users.title'));
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
       <h1 className="text-2xl font-semibold">{t('users.title')}</h1>
       <UsersTable />
       <WorkspaceSettings />
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid min-w-0 gap-6 md:grid-cols-2">
         <InviteForm />
         <PendingInvitations />
       </div>
@@ -99,6 +100,8 @@ function AboutCard() {
   );
 }
 
+const TIME_ZONES = ['UTC', ...Intl.supportedValuesOf('timeZone')];
+
 function WorkspaceSettings() {
   const { t } = useTranslation('admin');
   const { t: tc } = useTranslation();
@@ -107,8 +110,9 @@ function WorkspaceSettings() {
   const me = useSuspenseQuery(meQuery).data!;
   const [name, setName] = useState(me.workspace.name);
   const [defaultLocale, setDefaultLocale] = useState<Locale>(me.workspace.defaultLocale);
+  const [timeZone, setTimeZone] = useState(me.workspace.timeZone);
   const update = useMutation({
-    mutationFn: () => api('/workspace', { method: 'PATCH', body: { name, defaultLocale } }),
+    mutationFn: () => api('/workspace', { method: 'PATCH', body: { name, defaultLocale, timeZone } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
   });
   return (
@@ -146,6 +150,23 @@ function WorkspaceSettings() {
               ))}
             </Select>
           </div>
+          <div className="grid gap-2">
+            <Label htmlFor="workspace-time-zone">{t('workspace.timeZone')}</Label>
+            <input
+              id="workspace-time-zone"
+              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              list="workspace-time-zones"
+              value={timeZone}
+              onChange={(e) => setTimeZone(e.target.value)}
+              required
+            />
+            <datalist id="workspace-time-zones">
+              {TIME_ZONES.map((zone) => (
+                <option key={zone} value={zone} />
+              ))}
+            </datalist>
+            <p className="text-xs text-muted-foreground">{t('workspace.timeZoneHint')}</p>
+          </div>
           <FormError>{errorMessage(update.error)}</FormError>
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={update.isPending}>
@@ -171,67 +192,178 @@ function UsersTable() {
       api<User>(`/users/${id}`, { method: 'PATCH', body: input }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: usersQuery.queryKey }),
   });
+  const [resetLink, setResetLink] = useState<{ url: string; emailed: boolean } | null>(null);
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [copiedReset, setCopiedReset] = useState(false);
+  const resetPassword = useMutation({
+    mutationFn: (id: string) =>
+      api<{ url: string; emailed: boolean }>(`/users/${id}/password-reset`, { method: 'POST' }),
+    onSuccess: (result) => {
+      setCopiedReset(false);
+      setResetLink(result);
+    },
+  });
+  const deleteUser = useMutation({
+    mutationFn: (id: string) => api(`/users/${id}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      setDeletingUser(null);
+      await queryClient.invalidateQueries();
+    },
+  });
 
   return (
     <Card>
       <CardContent className="pt-6">
-        <FormError>{errorMessage(update.error ?? users.error)}</FormError>
-        <table className="w-full text-sm">
-          <thead className="text-left text-muted-foreground">
-            <tr>
-              <th className="py-2 font-medium">{t('fields.name', { ns: 'auth' })}</th>
-              <th className="py-2 font-medium">{t('fields.email', { ns: 'auth' })}</th>
-              <th className="py-2 font-medium">{t('users.role')}</th>
-              <th className="py-2 font-medium">{t('users.status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.data?.users.map((user) => {
-              const isSelf = user.id === me.user.id;
-              return (
-                <tr key={user.id} className="border-t">
-                  <td className="py-2">
-                    {user.name} {isSelf && <span className="text-muted-foreground">({t('users.you')})</span>}
-                  </td>
-                  <td className="py-2">{user.email}</td>
-                  <td className="py-2">
-                    <Select
-                      className="h-8 w-auto"
-                      value={user.workspaceRole}
-                      disabled={isSelf}
-                      onChange={(e) =>
-                        update.mutate({ id: user.id, workspaceRole: e.target.value as WorkspaceRole })
-                      }
-                    >
-                      {WORKSPACE_ROLES.map((role) => (
-                        <option key={role} value={role}>
-                          {t(`roles.${role}`)}
-                        </option>
-                      ))}
-                    </Select>
-                  </td>
-                  <td className="py-2">
-                    <div className="flex items-center gap-2">
-                      <span className={user.isActive ? '' : 'text-muted-foreground'}>
-                        {t(user.isActive ? 'users.active' : 'users.inactive')}
-                      </span>
-                      {!isSelf && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => update.mutate({ id: user.id, isActive: !user.isActive })}
-                        >
-                          {t(user.isActive ? 'users.deactivate' : 'users.activate')}
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <FormError>
+          {errorMessage(update.error ?? users.error ?? resetPassword.error ?? deleteUser.error)}
+        </FormError>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted-foreground">
+              <tr>
+                <th className="py-2 font-medium">{t('fields.name', { ns: 'auth' })}</th>
+                <th className="py-2 font-medium">{t('fields.email', { ns: 'auth' })}</th>
+                <th className="py-2 font-medium">{t('users.role')}</th>
+                <th className="py-2 font-medium">{t('users.status')}</th>
+                <th className="py-2 font-medium">{t('users.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.data?.users.map((user) => {
+                const isSelf = user.id === me.user.id;
+                return (
+                  <tr key={user.id} className="border-t">
+                    <td className="py-2">
+                      {user.name}{' '}
+                      {isSelf && <span className="text-muted-foreground">({t('users.you')})</span>}
+                    </td>
+                    <td className="py-2">{user.email}</td>
+                    <td className="py-2">
+                      <Select
+                        className="h-8 w-auto"
+                        value={user.workspaceRole}
+                        disabled={isSelf}
+                        onChange={(e) =>
+                          update.mutate({ id: user.id, workspaceRole: e.target.value as WorkspaceRole })
+                        }
+                      >
+                        {WORKSPACE_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {t(`roles.${role}`)}
+                          </option>
+                        ))}
+                      </Select>
+                    </td>
+                    <td className="py-2">
+                      <div className="flex items-center gap-2">
+                        <span className={user.isActive ? '' : 'text-muted-foreground'}>
+                          {t(user.isActive ? 'users.active' : 'users.inactive')}
+                        </span>
+                        {!isSelf && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => update.mutate({ id: user.id, isActive: !user.isActive })}
+                          >
+                            {t(user.isActive ? 'users.deactivate' : 'users.activate')}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {user.isActive && (
+                          <Button size="sm" variant="ghost" onClick={() => resetPassword.mutate(user.id)}>
+                            {t('users.resetPassword')}
+                          </Button>
+                        )}
+                        {!isSelf && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              setDeleteConfirm('');
+                              deleteUser.reset();
+                              setDeletingUser(user);
+                            }}
+                          >
+                            {t('users.delete')}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </CardContent>
+      {deletingUser && (
+        <Dialog
+          open
+          onClose={() => setDeletingUser(null)}
+          title={t('users.deleteTitle', { name: deletingUser.name })}
+        >
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (deleteConfirm === deletingUser.email) deleteUser.mutate(deletingUser.id);
+            }}
+          >
+            <p className="text-sm text-muted-foreground">{t('users.deleteDescription')}</p>
+            <div className="grid gap-2">
+              <Label htmlFor="delete-user-confirm">
+                {t('users.deleteConfirmLabel', { email: deletingUser.email })}
+              </Label>
+              <Input
+                id="delete-user-confirm"
+                value={deleteConfirm}
+                autoComplete="off"
+                onChange={(event) => setDeleteConfirm(event.target.value)}
+              />
+            </div>
+            <FormError>{errorMessage(deleteUser.error)}</FormError>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setDeletingUser(null)}>
+                {t('actions.cancel', { ns: 'common' })}
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={deleteConfirm !== deletingUser.email || deleteUser.isPending}
+              >
+                {t('users.delete')}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {resetLink && (
+        <Dialog open onClose={() => setResetLink(null)} title={t('users.resetPassword')}>
+          <p className="text-sm text-muted-foreground">{t('users.resetLinkHint')}</p>
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              aria-label={t('users.resetLink')}
+              value={resetLink.url}
+              onFocus={(e) => e.target.select()}
+            />
+            <Button
+              variant="outline"
+              onClick={async () => {
+                await navigator.clipboard.writeText(resetLink.url);
+                setCopiedReset(true);
+              }}
+            >
+              {copiedReset ? t('actions.copied', { ns: 'common' }) : t('actions.copy', { ns: 'common' })}
+            </Button>
+          </div>
+          {resetLink.emailed && <p className="text-sm text-muted-foreground">{t('users.resetEmailed')}</p>}
+        </Dialog>
+      )}
     </Card>
   );
 }

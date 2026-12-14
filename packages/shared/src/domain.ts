@@ -9,7 +9,14 @@ export const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const;
 export const LINK_TYPES = ['blocks', 'relates', 'duplicates'] as const;
 export const SPRINT_STATES = ['planned', 'active', 'closed'] as const;
 export const VIEW_LAYOUTS = ['list', 'board', 'table', 'backlog', 'calendar', 'timeline'] as const;
-export const NOTIFICATION_TYPES = ['mention', 'comment', 'assigned', 'issue.updated'] as const;
+export const NOTIFICATION_TYPES = [
+  'mention',
+  'comment',
+  'assigned',
+  'issue.updated',
+  'due.soon',
+  'due.overdue',
+] as const;
 
 export type ProjectVisibility = (typeof PROJECT_VISIBILITIES)[number];
 export type ProjectTemplate = (typeof PROJECT_TEMPLATES)[number];
@@ -146,6 +153,7 @@ export const projectPersonSchema = z.object({
   name: z.string(),
   email: z.string(),
   isActive: z.boolean(),
+  deleted: z.boolean(),
 });
 
 export const projectMemberSchema = z.object({
@@ -178,6 +186,24 @@ export const projectDetailsSchema = z.object({
   sprints: z.array(sprintSchema),
   fields: z.array(customFieldSchema),
 });
+
+export const trashItemSchema = z.object({
+  id,
+  kind: z.enum(['issue', 'page']),
+  title: z.string(),
+  label: z.string(),
+  deletedBy: z.object({ id, name: z.string(), deleted: z.boolean() }).nullable(),
+  deletedAt: z.string(),
+  purgeAt: z.string(),
+});
+export type TrashItem = z.infer<typeof trashItemSchema>;
+export const trashListSchema = z.object({ items: z.array(trashItemSchema) });
+export const trashRestoreResultSchema = z.object({
+  kind: z.enum(['issue', 'page']),
+  issueKey: z.string().nullable(),
+  pageId: id.nullable(),
+});
+export type TrashRestoreResult = z.infer<typeof trashRestoreResultSchema>;
 
 // ---------- Documents ----------
 
@@ -255,6 +281,20 @@ export const pageSummarySchema = z.object({
   projectKey: z.string(),
 });
 export type PageSummary = z.infer<typeof pageSummarySchema>;
+
+export const pageVersionAuthorSchema = z.object({ id, name: z.string(), deleted: z.boolean() });
+export const pageVersionSummarySchema = z.object({
+  id,
+  title: z.string(),
+  createdAt: z.string(),
+  author: pageVersionAuthorSchema.nullable(),
+});
+export type PageVersionSummary = z.infer<typeof pageVersionSummarySchema>;
+export const pageVersionListSchema = z.object({ versions: z.array(pageVersionSummarySchema) });
+export const pageVersionDetailsSchema = pageVersionSummarySchema.extend({
+  content: documentContentSchema,
+});
+export type PageVersionDetails = z.infer<typeof pageVersionDetailsSchema>;
 
 export const linkPageInputSchema = z.object({ pageId: id });
 export const issuePageRefSchema = z.object({
@@ -571,6 +611,7 @@ export const notificationSchema = z.object({
   type: z.enum(NOTIFICATION_TYPES),
   actorId: id.nullable(),
   actorName: z.string().nullable(),
+  actorDeleted: z.boolean(),
   issueId: id.nullable(),
   issueKey: z.string().nullable(),
   issueTitle: z.string().nullable(),
@@ -596,7 +637,9 @@ export const markNotificationsReadInputSchema = z.object({
 
 export const attachmentSchema = z.object({
   id,
-  issueId: id,
+  issueId: id.nullable(),
+  pageId: id.nullable(),
+  inline: z.boolean(),
   uploaderId: id.nullable(),
   filename: z.string(),
   contentType: z.string(),
@@ -654,8 +697,8 @@ export type MyIssueScope = (typeof MY_ISSUE_SCOPES)[number];
 // ---------- Realtime ----------
 
 export type RealtimeEvent =
-  | { type: 'issue.changed'; projectKey: string; issueId: string }
-  | { type: 'issue.deleted'; projectKey: string; issueId: string }
+  | { type: 'issue.changed'; projectKey: string; issueId: string; created?: true; source?: 'document' }
+  | { type: 'issue.deleted'; projectKey: string; issueId: string; issueKey?: string }
   | { type: 'project.changed'; projectKey: string }
   | {
       type: 'comments.changed';
@@ -769,14 +812,21 @@ export const apiTokenSchema = z.object({
   id,
   name: z.string(),
   prefix: z.string(),
+  scope: z.enum(['read', 'write']),
+  expiresAt: z.string().nullable(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
 });
 export type ApiToken = z.infer<typeof apiTokenSchema>;
-export const createApiTokenInputSchema = z.object({ name: z.string().trim().min(1).max(100) });
+export const createApiTokenInputSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  scope: z.enum(['read', 'write']).default('write'),
+  expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365), z.null()]).default(null),
+});
 export const apiTokenCreatedSchema = apiTokenSchema.extend({ token: z.string() });
 
 export const WEBHOOK_EVENTS = [
+  'issue.created',
   'issue.updated',
   'issue.deleted',
   'project.updated',
@@ -796,6 +846,20 @@ export const webhookSchema = z.object({
   lastError: z.string().nullable(),
 });
 export type Webhook = z.infer<typeof webhookSchema>;
+
+export const webhookDeliverySchema = z.object({
+  id,
+  event: z.string(),
+  status: z.enum(['pending', 'success', 'failed']),
+  attempts: z.number(),
+  responseStatus: z.number().nullable(),
+  error: z.string().nullable(),
+  createdAt: z.string(),
+  lastAttemptAt: z.string().nullable(),
+  nextAttemptAt: z.string().nullable(),
+});
+export type WebhookDelivery = z.infer<typeof webhookDeliverySchema>;
+
 export const webhookInputSchema = z.object({
   url: z.string().url().max(2000),
   events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(10),

@@ -1,6 +1,6 @@
 import type { Notification, NotificationType } from '@app/shared';
 import { Link } from '@tanstack/react-router';
-import { AtSign, MessageSquare, RefreshCw, UserPlus, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AtSign, MessageSquare, RefreshCw, UserPlus, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { useFormatters } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
@@ -10,6 +10,8 @@ const TYPE_ICONS: Record<NotificationType, LucideIcon> = {
   comment: MessageSquare,
   assigned: UserPlus,
   'issue.updated': RefreshCw,
+  'due.soon': AlarmClock,
+  'due.overdue': AlarmClock,
 };
 
 export function NotificationItem({
@@ -23,8 +25,9 @@ export function NotificationItem({
 }) {
   const { t } = useTranslation('common');
   const Icon = TYPE_ICONS[n.type];
-  const actor = n.actorName ?? '?';
-  const text = `${actor} ${t(`notifications.types.${n.type}`)}`;
+  const actor = n.actorDeleted ? t('deletedUser') : (n.actorName ?? '?');
+  const isDue = n.type.startsWith('due.');
+  const text = isDue ? t(`notifications.types.${n.type}`) : `${actor} ${t(`notifications.types.${n.type}`)}`;
   const data = n.data as { pageId?: string; pageTitle?: string } | null;
   const pageId = data?.pageId;
   const pageTitle = data?.pageTitle;

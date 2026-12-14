@@ -1,6 +1,6 @@
 import { parseIssueKey } from '@app/shared';
 
-export type MentionCandidate = { id: string; name: string; email: string };
+export type MentionCandidate = { id: string; name: string; email: string; deleted?: boolean };
 
 export type ExtractedRefs = {
   /** User ids from `mention` nodes and `@name`/`@email` text patterns. */
@@ -63,7 +63,8 @@ function findTextMentions(text: string, people: MentionCandidate[]): Set<string>
  * User mentions come from `mention` nodes (editor autocomplete) and `@Name`/`@email`
  * text patterns resolved against `people`.
  */
-export function extractRefs(doc: unknown, people: MentionCandidate[]): ExtractedRefs {
+export function extractRefs(doc: unknown, candidates: MentionCandidate[]): ExtractedRefs {
+  const people = candidates.filter((person) => !person.deleted);
   const userIds = new Set<string>();
   const texts: string[] = [];
   const hrefs: string[] = [];

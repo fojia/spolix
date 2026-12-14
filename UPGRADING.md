@@ -39,10 +39,18 @@ helm upgrade app ./deploy/helm/spolix \
   --set image.tag=0.1.0
 ```
 
-Migrations run automatically when the new pod starts. With `replicaCount: 1` (the default)
-there is a short downtime while the pod restarts.
+Migrations run automatically when the new pod starts. The chart stops the old pod first (`Recreate`
+strategy), so there is a short downtime while the pod restarts.
 
 ## Breaking changes by version
+
+### Unreleased
+
+Integrations that create API tokens or invite users with an API token must now use a signed-in session for those operations.
+
+Email notifications for general issue updates are now off by default for every user. Mentions, comments and
+assignments are still emailed. Users can re-enable general issue-update emails or turn off the other types
+on their profile page.
 
 ### 0.2.0
 

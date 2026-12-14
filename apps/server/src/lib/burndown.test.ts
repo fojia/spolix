@@ -18,13 +18,19 @@ const at = (date: string) => new Date(`${date}T12:00:00Z`);
 
 describe('computeBurndown', () => {
   it('builds a linear ideal line from the initial open work', () => {
-    const { ideal } = computeBurndown({ ...base, events: [], until: at('2026-01-20') });
+    const { ideal } = computeBurndown({
+      timeZone: 'UTC',
+      ...base,
+      events: [],
+      until: at('2026-01-20'),
+    });
     expect(ideal.map((p) => p.remaining)).toEqual([8, 6, 4, 2, 0]);
     expect(ideal[0]!.date).toBe('2026-01-05');
   });
 
   it('replays completion, scope changes and estimate changes per day', () => {
     const { actual } = computeBurndown({
+      timeZone: 'UTC',
       ...base,
       until: at('2026-01-20'),
       events: [
@@ -52,6 +58,7 @@ describe('computeBurndown', () => {
 
   it('stops at "until" and supports counting issues', () => {
     const { actual } = computeBurndown({
+      timeZone: 'UTC',
       ...base,
       unit: 'issues',
       until: at('2026-01-06'),
@@ -65,6 +72,7 @@ describe('computeBurndown', () => {
 
   it('ignores subtasks', () => {
     const { actual } = computeBurndown({
+      timeZone: 'UTC',
       ...base,
       until: at('2026-01-05'),
       ignored: new Set(['x']),

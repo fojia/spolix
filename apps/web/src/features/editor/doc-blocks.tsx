@@ -7,6 +7,7 @@ import { createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { issueQuery, viewResultQuery, viewsQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
+import { markdownContext } from './markdown-context.ts';
 
 /** Project key for the document being edited; enables view embeds and task refs. */
 export const DocBlocksContext = createContext<string | null>(null);
@@ -142,6 +143,9 @@ export const docBlockExtensions: Extensions = [
     addAttributes() {
       return { viewId: { default: null } };
     },
+    renderMarkdown() {
+      return '*Embedded view*';
+    },
     parseHTML() {
       return [{ tag: 'div[data-view-embed]' }];
     },
@@ -158,6 +162,11 @@ export const docBlockExtensions: Extensions = [
     atom: true,
     addAttributes() {
       return { issueKey: { default: null } };
+    },
+    renderMarkdown(node: { attrs?: { issueKey?: string } }) {
+      const key = node.attrs?.issueKey;
+      if (!key) return '';
+      return `[${key}](${markdownContext.origin}/issues/${key})`;
     },
     parseHTML() {
       return [{ tag: 'div[data-task-ref]' }];

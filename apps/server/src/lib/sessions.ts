@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -10,6 +10,7 @@ export const SESSION_COOKIE = 'sid';
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_TTL = 30 * DAY;
 const RENEW_THRESHOLD = 15 * DAY;
+const SEEN_THROTTLE = 5 * 60 * 1000;
 
 export async function createSession(db: Db | Tx, userId: string, request: FastifyRequest) {
   const { token, hash } = createToken();
@@ -49,9 +50,18 @@ export async function resolveSession(db: Db, token: string) {
   if (!row) return null;
 
   let renewedExpiresAt: Date | null = null;
-  if (row.session.expiresAt.getTime() - Date.now() < RENEW_THRESHOLD) {
-    renewedExpiresAt = new Date(Date.now() + SESSION_TTL);
-    await db.update(sessions).set({ expiresAt: renewedExpiresAt }).where(eq(sessions.id, id));
+  const renew = row.session.expiresAt.getTime() - Date.now() < RENEW_THRESHOLD;
+  if (renew) renewedExpiresAt = new Date(Date.now() + SESSION_TTL);
+  // Activity timestamps are written at most once per 5 minutes per session.
+  const seenDue = !row.session.lastSeenAt || Date.now() - row.session.lastSeenAt.getTime() > SEEN_THROTTLE;
+  if (renew || seenDue) {
+    await db
+      .update(sessions)
+      .set({
+        ...(renewedExpiresAt ? { expiresAt: renewedExpiresAt } : {}),
+        ...(seenDue ? { lastSeenAt: new Date() } : {}),
+      })
+      .where(eq(sessions.id, id));
   }
   return { sessionId: id, user: row.user, renewedExpiresAt };
 }
@@ -64,7 +74,14 @@ export async function refreshAuth(db: Db, auth: AuthContext): Promise<UserRow | 
       .select({ user: users })
       .from(apiTokens)
       .innerJoin(users, eq(users.id, apiTokens.userId))
-      .where(and(eq(apiTokens.id, tokenId), isNull(apiTokens.revokedAt), eq(users.isActive, true)))
+      .where(
+        and(
+          eq(apiTokens.id, tokenId),
+          isNull(apiTokens.revokedAt),
+          eq(users.isActive, true),
+          or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, new Date())),
+        ),
+      )
       .limit(1);
     return row?.user ?? null;
   }

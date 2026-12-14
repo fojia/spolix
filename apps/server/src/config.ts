@@ -40,6 +40,8 @@ const envSchema = z
     /** Parent directory for pre-migration backups (`pre-migration-<timestamp>` inside). */
     BACKUP_DIR: z.string().default('./data/backups'),
     ATTACHMENT_MAX_MB: z.coerce.number().positive().max(500).default(25),
+    /** Days deleted issues and pages restorable before the automatic purge. */
+    TRASH_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     /**
      * When true, webhooks may target loopback/private/reserved IP addresses.
      * Off by default: webhook delivery validates scheme, literals and DNS results
@@ -84,6 +86,34 @@ const envSchema = z
     /** Defaults to `${APP_URL}/api/v1/auth/oidc/callback`. */
     OIDC_REDIRECT_URI: optionalUrlString,
     OIDC_SCOPES: z.string().default('openid profile email'),
+    /** Comma-separated exact email domains allowed to create accounts through SSO; empty means no restriction. */
+    OIDC_ALLOWED_DOMAINS: z
+      .string()
+      .default('')
+      .superRefine((value, ctx) => {
+        for (const entry of value
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean)) {
+          if (!/^[^\s@]+\.[^\s@]+$/.test(entry) || entry.includes('@')) {
+            ctx.addIssue({
+              code: 'custom',
+              message: `OIDC_ALLOWED_DOMAINS entry must be a domain name, got ${JSON.stringify(entry)}`,
+              path: ['OIDC_ALLOWED_DOMAINS'],
+            });
+          }
+        }
+      })
+      .transform((value) => [
+        ...new Set(
+          value
+            .split(',')
+            .map((part) => part.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ]),
+    /** Whether verified SSO identities without an existing account may be provisioned. */
+    OIDC_AUTO_PROVISION: booleanString.default(true),
   })
   .superRefine((config, ctx) => {
     if (config.STORAGE_DRIVER === 's3' && !config.S3_BUCKET) {

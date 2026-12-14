@@ -62,6 +62,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: /data/uploads
 - name: ATTACHMENT_MAX_MB
   value: {{ .Values.app.attachmentMaxMb | quote }}
+- name: TRASH_RETENTION_DAYS
+  value: {{ .Values.app.trashRetentionDays | quote }}
 - name: STORAGE_DRIVER
   value: {{ .Values.storage.driver | quote }}
 {{- if eq .Values.storage.driver "s3" }}
@@ -125,6 +127,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ .Values.oidc.clientId | quote }}
 - name: OIDC_SCOPES
   value: {{ .Values.oidc.scopes | quote }}
+- name: OIDC_ALLOWED_DOMAINS
+  value: {{ .Values.oidc.allowedDomains | quote }}
+- name: OIDC_AUTO_PROVISION
+  value: {{ .Values.oidc.autoProvision | quote }}
 {{- if .Values.oidc.redirectUri }}
 - name: OIDC_REDIRECT_URI
   value: {{ .Values.oidc.redirectUri | quote }}

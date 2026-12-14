@@ -6,7 +6,12 @@ import { AppError } from './errors.ts';
 import { resolveSession, SESSION_COOKIE, setSessionCookie } from './sessions.ts';
 import { resolveApiToken } from './tokens.ts';
 
-export type AuthContext = { sessionId: string; user: UserRow };
+export type AuthContext = {
+  sessionId: string;
+  user: UserRow;
+  via: 'session' | 'token';
+  tokenScope?: 'read' | 'write';
+};
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -21,7 +26,7 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
     if (token) {
       const resolved = await resolveSession(app.db, token);
       if (resolved) {
-        request.auth = { sessionId: resolved.sessionId, user: resolved.user };
+        request.auth = { sessionId: resolved.sessionId, user: resolved.user, via: 'session' };
         if (resolved.renewedExpiresAt) setSessionCookie(reply, app.config, token, resolved.renewedExpiresAt);
         return;
       }
@@ -30,7 +35,15 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
     if (bearer?.startsWith('Bearer ')) {
       const resolved = await resolveApiToken(app.db, bearer.slice(7));
       if (resolved) {
-        request.auth = { sessionId: `token:${resolved.tokenId}`, user: resolved.user };
+        request.auth = {
+          sessionId: `token:${resolved.tokenId}`,
+          user: resolved.user,
+          via: 'token',
+          tokenScope: resolved.scope,
+        };
+        if (resolved.scope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+          throw new AppError('TOKEN_READ_ONLY');
+        }
       }
     }
   });
@@ -39,6 +52,12 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
 export function requireAuth(request: FastifyRequest): AuthContext {
   if (!request.auth) throw new AppError('UNAUTHORIZED');
   return request.auth;
+}
+
+export function requireSession(request: FastifyRequest): AuthContext {
+  const auth = requireAuth(request);
+  if (auth.via === 'token') throw new AppError('SESSION_REQUIRED');
+  return auth;
 }
 
 export function requireWorkspacePermission(request: FastifyRequest, action: WorkspaceAction): AuthContext {

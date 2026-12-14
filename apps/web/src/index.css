@@ -193,6 +193,12 @@
   content: attr(data-placeholder);
   @apply pointer-events-none float-left h-0 text-muted-foreground;
 }
+.prose-editor .editor-image {
+  @apply h-auto max-w-full rounded-md border;
+}
+.prose-editor .editor-image.ProseMirror-selectednode {
+  @apply outline outline-2 outline-primary;
+}
 .prose-editor .mention {
   @apply rounded-md bg-primary/10 px-1 py-0.5 font-medium text-primary;
 }

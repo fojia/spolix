@@ -1,8 +1,16 @@
-import type { IssueDocument, Page, PageBacklink } from '@app/shared';
+import type {
+  Attachment,
+  IssueDocument,
+  Page,
+  PageBacklink,
+  PageVersionDetails,
+  PageVersionSummary,
+} from '@app/shared';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import {
   FileText,
+  History,
   FolderInput,
   Link2,
   ListTodo,
@@ -11,21 +19,26 @@ import {
   Plus,
   Smile,
   Trash2,
+  FileDown,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FormError } from '@/components/form.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Menu, MenuItem } from '@/components/ui/menu.tsx';
-import { api } from '@/lib/api.ts';
+import { api, uploadFile } from '@/lib/api.ts';
 import { useFormatters } from '@/lib/format.ts';
-import { meQuery, pageQuery, pagesQuery } from '@/lib/queries.ts';
+import { meQuery, pageQuery, pagesQuery, pageSummaryQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
 import { useErrorMessage } from '@/lib/use-error-message.ts';
+import { Dialog } from '@/components/ui/dialog.tsx';
 import { DocumentEditor } from '../editor/document-editor.tsx';
+import { Editor } from '../editor/editor.tsx';
+import { docBlockExtensions, DocBlocksContext } from '../editor/doc-blocks.tsx';
 import { useOpenDocLink } from '../editor/use-open-doc-link.ts';
 import { useProject } from '../projects/use-project.ts';
 import { useDocumentTitle } from '@/lib/use-document-title.ts';
+import { downloadTextFile, serializeMarkdown, slugify } from '../editor/markdown.ts';
 import { deleteConfirmMessage, MovePageDialog } from './move-page-dialog.tsx';
 import { useCreatePage } from './use-create-page.ts';
 
@@ -92,8 +105,18 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
   const [title, setTitle] = useState(page.title);
   const [titleSource, setTitleSource] = useState(page.title);
   const [moveDialog, setMoveDialog] = useState(false);
+
+  const exportMarkdown = () => {
+    const markdown = serializeMarkdown(details.document.content as never, {
+      origin: location.origin,
+      resolvePageTitle: (id) =>
+        queryClient.getQueryData<{ title?: string }>(pageSummaryQuery(id).queryKey)?.title,
+    });
+    downloadTextFile(`${slugify(title)}.md`, markdown);
+  };
   const [iconMenu, setIconMenu] = useState(false);
   const [moreMenu, setMoreMenu] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const createPage = useCreatePage(projectKey);
   if (titleSource !== page.title) {
@@ -148,7 +171,7 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
   };
 
   return (
-    <article className="grid gap-6">
+    <article className="grid min-w-0 gap-6">
       {ancestors.length > 0 && (
         <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {ancestors.map((ancestor) => (
@@ -167,7 +190,7 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
           <span className="truncate text-foreground">{page.title}</span>
         </nav>
       )}
-      <div className="group flex items-center gap-2">
+      <div className="group flex min-w-0 items-center gap-2">
         {project.canWrite ? (
           <Menu
             open={iconMenu}
@@ -242,20 +265,30 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
           >
             <Link2 className="size-4" />
           </Button>
-          {project.canWrite && (
-            <Menu
-              open={moreMenu}
-              onOpenChange={setMoreMenu}
-              label={t('tree.actions', { title: page.title })}
-              display={<MoreHorizontal className="size-4" />}
-              align="end"
-              triggerClassName="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-              panelClassName="grid min-w-44 gap-0.5 rounded-md border bg-popover p-1 shadow-md"
-            >
+          <Menu
+            open={moreMenu}
+            onOpenChange={setMoreMenu}
+            label={t('tree.actions', { title: page.title })}
+            display={<MoreHorizontal className="size-4" />}
+            align="end"
+            triggerClassName="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+            panelClassName="grid min-w-44 gap-0.5 rounded-md border bg-popover p-1 shadow-md"
+          >
+            <MenuItem className={menuItemClass} onClick={exportMarkdown}>
+              <FileDown className="size-4 shrink-0 text-muted-foreground" />
+              {t('exportMarkdown')}
+            </MenuItem>
+            <MenuItem className={menuItemClass} onClick={() => setHistoryOpen(true)}>
+              <History className="size-4 shrink-0 text-muted-foreground" />
+              {t('versions.title')}
+            </MenuItem>
+            {project.canWrite && (
               <MenuItem className={menuItemClass} onClick={() => setMoveDialog(true)}>
                 <FolderInput className="size-4 shrink-0 text-muted-foreground" />
                 {t('tree.moveTo')}
               </MenuItem>
+            )}
+            {project.canWrite && (
               <MenuItem
                 className={cn(menuItemClass, 'text-destructive')}
                 onClick={() => confirm(deleteConfirmMessage(t, list.pages, page)) && remove.mutate()}
@@ -263,8 +296,8 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
                 <Trash2 className="size-4 shrink-0" />
                 {t('tree.delete')}
               </MenuItem>
-            </Menu>
-          )}
+            )}
+          </Menu>
         </div>
       </div>
       <p className="-mt-4 text-xs text-muted-foreground">
@@ -291,6 +324,11 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
         }
         onLinkClick={openDocLink}
         projectKey={projectKey}
+        uploadImage={
+          project.canWrite
+            ? async (file) => (await uploadFile<Attachment>(`/pages/${page.id}/attachments`, file)).id
+            : undefined
+        }
         collab={
           project.canWrite && me?.user
             ? { documentId: details.document.documentId, user: { id: me.user.id, name: me.user.name } }
@@ -344,6 +382,14 @@ export function PageView({ projectKey, pageId }: { projectKey: string; pageId: s
         />
       )}
       <FormError>{errorMessage(updatePage.error ?? remove.error)}</FormError>
+      {historyOpen && (
+        <PageVersionHistory
+          projectKey={projectKey}
+          pageId={page.id}
+          canWrite={project.canWrite}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </article>
   );
 }
@@ -424,5 +470,117 @@ function PageBacklinks({
         );
       })}
     </section>
+  );
+}
+
+function PageVersionHistory({
+  projectKey,
+  pageId,
+  canWrite,
+  onClose,
+}: {
+  projectKey: string;
+  pageId: string;
+  canWrite: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('pages');
+  const { t: tc } = useTranslation();
+  const fmt = useFormatters();
+  const queryClient = useQueryClient();
+  const errorMessage = useErrorMessage();
+  const openDocLink = useOpenDocLink();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { data } = useQuery({
+    queryKey: ['page-versions', pageId],
+    queryFn: () => api<{ versions: PageVersionSummary[] }>(`/pages/${pageId}/versions`),
+  });
+  const versions = data?.versions ?? [];
+  const activeId = selectedId ?? versions[0]?.id ?? null;
+  const { data: details } = useQuery({
+    queryKey: ['page-version', pageId, activeId],
+    queryFn: () => api<PageVersionDetails>(`/pages/${pageId}/versions/${activeId}`),
+    enabled: Boolean(activeId),
+  });
+  const restore = useMutation({
+    mutationFn: (versionId: string) =>
+      api(`/pages/${pageId}/versions/${versionId}/restore`, { method: 'POST' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['page', pageId] });
+      await queryClient.invalidateQueries({ queryKey: ['pages', projectKey] });
+      onClose();
+    },
+  });
+  const authorName = (author: PageVersionSummary['author']) =>
+    author ? (author.deleted ? tc('deletedUser') : author.name) : null;
+
+  return (
+    <Dialog open onClose={onClose} title={t('versions.title')} className="max-w-4xl">
+      <div className="grid max-h-[75vh] gap-4 overflow-hidden md:grid-cols-[16rem_1fr]">
+        <div className="grid max-h-40 content-start gap-1 overflow-y-auto md:max-h-none">
+          {versions.length === 0 && <p className="text-sm text-muted-foreground">{t('versions.empty')}</p>}
+          {versions.map((version, index) => (
+            <button
+              key={version.id}
+              type="button"
+              onClick={() => setSelectedId(version.id)}
+              className={cn(
+                'rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent',
+                version.id === activeId && 'bg-accent',
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <span className="flex-1 truncate" title={fmt.dateTime(version.createdAt)}>
+                  {fmt.ago(version.createdAt)}
+                </span>
+                {index === 0 && (
+                  <span className="shrink-0 rounded bg-primary/10 px-1.5 text-xs text-primary">
+                    {t('versions.current')}
+                  </span>
+                )}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {authorName(version.author) ?? '—'}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="grid min-w-0 content-start gap-3 overflow-y-auto">
+          {details && details.id === activeId ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="min-w-0 flex-1 truncate text-base font-medium">{details.title}</h3>
+                {canWrite && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={restore.isPending}
+                    onClick={() => {
+                      if (confirm(t('versions.restoreConfirm'))) restore.mutate(details.id);
+                    }}
+                  >
+                    {t('versions.restore')}
+                  </Button>
+                )}
+              </div>
+              <DocBlocksContext.Provider value={projectKey}>
+                <Editor
+                  key={details.id}
+                  content={details.content}
+                  editable={false}
+                  toolbar={false}
+                  extraExtensions={docBlockExtensions}
+                  onLinkClick={openDocLink}
+                />
+              </DocBlocksContext.Provider>
+            </>
+          ) : (
+            <div className="min-h-32 animate-pulse rounded-md bg-muted/40" />
+          )}
+          <FormError>{errorMessage(restore.error)}</FormError>
+        </div>
+      </div>
+    </Dialog>
   );
 }

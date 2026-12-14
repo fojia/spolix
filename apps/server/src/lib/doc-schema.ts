@@ -29,6 +29,15 @@ const taskRefNode = Node.create({
   },
 });
 
+const imageNode = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  addAttributes() {
+    return { attachmentId: { default: null }, alt: { default: null } };
+  },
+});
+
 const pageRefNode = Node.create({
   name: 'pageRef',
   group: 'inline',
@@ -49,6 +58,7 @@ export const docSchema = getSchema([
   TableKit.configure({ table: { resizable: false } }),
   viewEmbedNode,
   taskRefNode,
+  imageNode,
   pageRefNode,
 ]);
 
@@ -58,6 +68,20 @@ export function parseDocContent(content: DocumentContent, field = 'content') {
   try {
     const node = ProseMirrorNode.fromJSON(docSchema, content);
     node.check();
+    let invalidImage = false;
+    node.descendants((child) => {
+      if (
+        child.type.name === 'image' &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          String(child.attrs.attachmentId ?? ''),
+        )
+      ) {
+        invalidImage = true;
+        return false;
+      }
+      return true;
+    });
+    if (invalidImage) throw new Error('invalid image attachment');
     return node;
   } catch {
     throw new AppError('VALIDATION_ERROR', { field });

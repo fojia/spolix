@@ -106,6 +106,83 @@
       "when": 1796729534144,
       "tag": "0014_integer_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797231078412,
+      "tag": "0015_inline_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797233704735,
+      "tag": "0016_password_resets",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797236263615,
+      "tag": "0017_email_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797237469662,
+      "tag": "0018_webhook_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797240338936,
+      "tag": "0019_api_token_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797246180751,
+      "tag": "0020_user_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797248827315,
+      "tag": "0021_trash",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797251307302,
+      "tag": "0022_page_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797255477373,
+      "tag": "0023_workspace_timezone",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797256575377,
+      "tag": "0024_session_public_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797257257125,
+      "tag": "0025_due_reminders",
+      "breakpoints": true
     }
   ]
 }

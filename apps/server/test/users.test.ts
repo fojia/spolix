@@ -178,7 +178,7 @@ describe('permissions', () => {
       headers: { cookie: admin },
       payload,
     });
-    expect(ok.json()).toEqual(payload);
+    expect(ok.json()).toEqual({ ...payload, timeZone: 'UTC' });
   });
 });
 

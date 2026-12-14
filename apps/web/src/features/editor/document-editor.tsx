@@ -35,6 +35,7 @@ export function DocumentEditor<TDoc extends SavedDocument>({
   onLinkClick,
   projectKey,
   collab,
+  uploadImage,
 }: {
   document: TDoc;
   editable: boolean;
@@ -49,6 +50,8 @@ export function DocumentEditor<TDoc extends SavedDocument>({
   projectKey?: string;
   /** Enables Yjs collaborative editing for this document (ignored when `editable` is false). */
   collab?: { documentId: string; user: { id: string; name: string } };
+  /** Uploads an inline image and resolves to its attachment id. */
+  uploadImage?: (file: File) => Promise<string>;
 }) {
   const { t } = useTranslation('common');
   const version = useRef(document.version);
@@ -136,6 +139,7 @@ export function DocumentEditor<TDoc extends SavedDocument>({
             extraExtensions={withBlocks ? docBlockExtensions : undefined}
             toolbarExtra={toolbarExtra}
             onReady={setEditor}
+            uploadImage={uploadImage}
             collab={
               collabSession && collab
                 ? {

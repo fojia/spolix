@@ -22,9 +22,9 @@
     "moveTo": "Move to…",
     "actions": "Actions for “{{title}}”",
     "delete": "Delete",
-    "deleteConfirm": "Delete “{{title}}”?",
-    "deleteSubtreeConfirm_one": "Delete “{{title}}” and its {{count}} subpage?",
-    "deleteSubtreeConfirm_other": "Delete “{{title}}” and its {{count}} subpages?",
+    "deleteConfirm": "Move “{{title}}” to the project trash? You can restore it from the project trash.",
+    "deleteSubtreeConfirm_one": "Move “{{title}}” and its {{count}} subpage to the project trash? You can restore them from the project trash.",
+    "deleteSubtreeConfirm_other": "Move “{{title}}” and its {{count}} subpages to the project trash? You can restore them from the project trash.",
     "expand": "Expand",
     "collapse": "Collapse"
   },
@@ -85,5 +85,18 @@
   },
   "linkedIssues": {
     "title": "Linked issues"
+  },
+  "versions": {
+    "title": "Version history",
+    "empty": "No versions yet. Versions appear after the first save.",
+    "current": "current",
+    "restore": "Restore this version",
+    "restoreConfirm": "The current content will be saved as a version before restoring."
+  },
+  "exportMarkdown": "Export as Markdown",
+  "import": {
+    "menu": "Import Markdown",
+    "progress": "Importing {{done}}/{{total}}…",
+    "tooLarge": "File is larger than 2 MB"
   }
 }

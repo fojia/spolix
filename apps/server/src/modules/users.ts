@@ -1,7 +1,8 @@
 import { resources } from '@app/i18n';
-import { APP_NAME } from '@app/shared';
+import { APP_NAME, defaultEmailNotifications } from '@app/shared';
 import {
   acceptInvitationInputSchema,
+  adminPasswordResetSchema,
   apiTokenCreatedSchema,
   apiTokenSchema,
   createdInvitationSchema,
@@ -13,19 +14,32 @@ import {
   updateUserInputSchema,
   userSchema,
 } from '@app/shared';
-import { and, asc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { apiTokens, invitations, sessions, users } from '../db/schema.ts';
-import { requireAuth, requireWorkspacePermission } from '../lib/auth.ts';
+import {
+  apiTokens,
+  invitations,
+  issues,
+  issueWatchers,
+  notifications,
+  passwordResets,
+  projectMembers,
+  sessions,
+  statuses,
+  users,
+} from '../db/schema.ts';
+import { requireAuth, requireSession, requireWorkspacePermission } from '../lib/auth.ts';
 import { generateToken } from '../lib/tokens.ts';
 import { createToken, hashPassword, hashToken } from '../lib/crypto.ts';
+import { issuePasswordReset } from '../lib/password-reset.ts';
 import { toInvitationDto, toUserDto } from '../lib/dto.ts';
 import { AppError } from '../lib/errors.ts';
 import { createSession, setSessionCookie } from '../lib/sessions.ts';
 import { buildMe, getWorkspace } from './workspace.ts';
 
 const INVITATION_TTL = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_RESET_TTL = 24 * 60 * 60 * 1000;
 const idParams = z.object({ id: z.uuid() });
 const tokenParams = z.object({ token: z.string().min(1).max(200) });
 
@@ -35,6 +49,8 @@ const toTokenDto = (row: typeof apiTokens.$inferSelect) => ({
   id: row.id,
   name: row.name,
   prefix: row.prefix,
+  scope: row.scope,
+  expiresAt: row.expiresAt?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
   lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 });
@@ -64,18 +80,28 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => {
-      const { user } = requireAuth(request);
+      const { user } = requireSession(request);
       const { token, tokenHash, prefix } = generateToken();
+      const expiresAt = request.body.expiresInDays
+        ? new Date(Date.now() + request.body.expiresInDays * 24 * 60 * 60 * 1000)
+        : null;
       const [row] = await app.db
         .insert(apiTokens)
-        .values({ userId: user.id, name: request.body.name, tokenHash, prefix })
+        .values({
+          userId: user.id,
+          name: request.body.name,
+          tokenHash,
+          prefix,
+          scope: request.body.scope,
+          expiresAt,
+        })
         .returning();
       return { ...toTokenDto(row!), token };
     },
   );
 
   app.delete('/auth/tokens/:id', { schema: { params: idParams } }, async (request, reply) => {
-    const { user } = requireAuth(request);
+    const { user } = requireSession(request);
     const updated = await app.db
       .update(apiTokens)
       .set({ revokedAt: new Date() })
@@ -91,7 +117,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { response: { 200: z.object({ users: z.array(userSchema) }) } } },
     async (request) => {
       requireWorkspacePermission(request, 'users.view');
-      const rows = await app.db.select().from(users).orderBy(asc(users.name));
+      const rows = await app.db.select().from(users).where(isNull(users.deletedAt)).orderBy(asc(users.name));
       return { users: rows.map(toUserDto) };
     },
   );
@@ -105,6 +131,26 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
       if (id === auth.user.id) throw new AppError('CANNOT_MODIFY_SELF');
 
       const user = await app.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(users)
+          .where(and(eq(users.id, id), isNull(users.deletedAt)))
+          .limit(1);
+        if (!existing) throw new AppError('NOT_FOUND');
+
+        const removesAdmin =
+          existing.workspaceRole === 'admin' &&
+          existing.isActive &&
+          ((request.body.workspaceRole !== undefined && request.body.workspaceRole !== 'admin') ||
+            request.body.isActive === false);
+        if (removesAdmin) {
+          const activeAdmins = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.workspaceRole, 'admin'), eq(users.isActive, true), isNull(users.deletedAt)));
+          if (activeAdmins.length === 1) throw new AppError('LAST_ADMIN');
+        }
+
         const [updated] = await tx
           .update(users)
           .set({ ...request.body, updatedAt: new Date() })
@@ -116,6 +162,81 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
       });
       app.events.revoke({ userId: id });
       return toUserDto(user);
+    },
+  );
+
+  app.delete('/users/:id', { schema: { params: idParams } }, async (request, reply) => {
+    const auth = requireSession(request);
+    requireWorkspacePermission(request, 'users.manage');
+    const { id } = request.params;
+    if (id === auth.user.id) throw new AppError('CANNOT_MODIFY_SELF');
+
+    await app.db.transaction(async (tx) => {
+      const [user] = await tx
+        .select({ id: users.id, workspaceRole: users.workspaceRole, isActive: users.isActive })
+        .from(users)
+        .where(and(eq(users.id, id), isNull(users.deletedAt)))
+        .limit(1);
+      if (!user) throw new AppError('NOT_FOUND');
+
+      if (user.workspaceRole === 'admin' && user.isActive) {
+        const activeAdmins = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.workspaceRole, 'admin'), eq(users.isActive, true), isNull(users.deletedAt)));
+        if (activeAdmins.length === 1) throw new AppError('LAST_ADMIN');
+      }
+
+      const userIssueRows = await tx
+        .select({ id: issues.id, statusCategory: statuses.category })
+        .from(issues)
+        .innerJoin(statuses, eq(statuses.id, issues.statusId))
+        .where(eq(issues.assigneeId, id));
+      const openIssueIds = userIssueRows
+        .filter((issue) => issue.statusCategory !== 'done')
+        .map((issue) => issue.id);
+      if (openIssueIds.length) {
+        await tx.update(issues).set({ assigneeId: null }).where(inArray(issues.id, openIssueIds));
+      }
+
+      await tx
+        .update(users)
+        .set({
+          name: 'Deleted user',
+          email: `deleted-${id}@deleted.invalid`,
+          passwordHash: null,
+          isActive: false,
+          deletedAt: new Date(),
+          emailNotifications: defaultEmailNotifications,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id));
+      await tx.delete(sessions).where(eq(sessions.userId, id));
+      await tx.delete(apiTokens).where(eq(apiTokens.userId, id));
+      await tx.delete(passwordResets).where(eq(passwordResets.userId, id));
+      await tx.delete(notifications).where(eq(notifications.userId, id));
+      await tx.delete(issueWatchers).where(eq(issueWatchers.userId, id));
+      await tx.delete(projectMembers).where(eq(projectMembers.userId, id));
+    });
+
+    app.events.revoke({ userId: id });
+    return reply.status(204).send();
+  });
+
+  app.post(
+    '/users/:id/password-reset',
+    { schema: { params: idParams, response: { 200: adminPasswordResetSchema } } },
+    async (request) => {
+      requireSession(request);
+      requireWorkspacePermission(request, 'users.manage');
+      const [user] = await app.db
+        .select()
+        .from(users)
+        .where(and(eq(users.id, request.params.id), isNull(users.deletedAt)))
+        .limit(1);
+      if (!user) throw new AppError('NOT_FOUND');
+      if (!user.isActive) throw new AppError('VALIDATION_ERROR', { field: 'isActive' });
+      return issuePasswordReset(app, user, ADMIN_RESET_TTL, 'long');
     },
   );
 
@@ -137,6 +258,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     '/invitations',
     { schema: { body: inviteInputSchema, response: { 200: createdInvitationSchema } } },
     async (request) => {
+      requireSession(request);
       const auth = requireWorkspacePermission(request, 'users.manage');
       const { email, workspaceRole } = request.body;
       const { token, hash } = createToken();

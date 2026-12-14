@@ -10,6 +10,40 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Import wiki pages from Markdown files and export pages as Markdown.
+
+- Due date reminders (in-app and email) the day before and once when overdue.
+
+- Images in issue descriptions, comments and wiki pages (paste, drag and drop or toolbar button).
+- Password reset: “Forgot password?” by email when SMTP is configured, and one-time reset links for admins.
+- Email notification preferences on the profile page.
+- Webhook retries with backoff, delivery log with redelivery and test events, `issue.created` event and full issue/comment data in payloads.
+- API tokens can be read-only and can expire.
+- `OIDC_ALLOWED_DOMAINS` and `OIDC_AUTO_PROVISION` to control which single sign-on users get an account.
+- Mobile-friendly layout for phones and small tablets.
+- Permanently delete archived projects (workspace admins).
+- Delete users: personal data is erased and their content is attributed to “Deleted user”.
+- Project trash: deleted issues and pages can be restored for 30 days (`TRASH_RETENTION_DAYS`).
+- Version history for wiki pages with restore.
+- Workspace time zone (admin settings) used for report day boundaries.
+- Active sessions on the profile page with sign-out per device and everywhere else.
+
+### Security
+
+- API tokens can no longer create or revoke tokens, change the password, create password reset links or invite users; these require a signed-in session.
+
+### Changed
+
+- Deleting an issue or page moves it to the trash; attachment files are removed when the trash item is purged.
+- Search matches word prefixes in issue descriptions.
+
+- Helm chart refuses `replicaCount` greater than 1: Spolix supports a single replica (realtime updates and collaborative editing run in process).
+- Helm deployment uses the `Recreate` strategy, so upgrades no longer briefly run two pods or hang on a ReadWriteOnce uploads volume.
+- Emails for general issue updates are off by default; mentions, comments and assignments are still emailed.
+- Document autosaves trigger at most one `issue.updated` webhook per issue per minute.
+
 ## [0.2.0] - 2026-12-08
 
 ### Security

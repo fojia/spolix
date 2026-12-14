@@ -29,6 +29,7 @@ import { AdminPage } from './routes/admin.tsx';
 import { AppLayout } from './routes/app-layout.tsx';
 import { InvitePage } from './routes/invite.tsx';
 import { LoginPage } from './routes/login.tsx';
+import { ForgotPasswordPage, ResetPasswordPage } from './routes/password-reset.tsx';
 import { ProfilePage } from './routes/profile.tsx';
 import { SetupPage } from './routes/setup.tsx';
 
@@ -66,12 +67,29 @@ const setupRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: (search: Record<string, unknown>): { reset?: number } =>
+    search.reset === 1 || search.reset === '1' ? { reset: 1 } : {},
   beforeLoad: async ({ context }) => {
     const status = await context.queryClient.ensureQueryData(setupStatusQuery);
     if (status.needsSetup) throw redirect({ to: '/setup' });
     if (await context.queryClient.ensureQueryData(meQuery)) throw redirect({ to: '/' });
   },
   component: LoginPage,
+});
+
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forgot-password',
+  component: ForgotPasswordPage,
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset-password/$token',
+  component: function ResetPassword() {
+    const { token } = resetPasswordRoute.useParams();
+    return <ResetPasswordPage token={token} />;
+  },
 });
 
 const inviteRoute = createRoute({
@@ -310,6 +328,8 @@ const wikiRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
   inviteRoute,
   appRoute.addChildren([
     homeRoute,

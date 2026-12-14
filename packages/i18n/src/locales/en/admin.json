@@ -7,7 +7,16 @@
     "inactive": "Deactivated",
     "deactivate": "Deactivate",
     "activate": "Activate",
-    "you": "you"
+    "you": "you",
+    "actions": "Actions",
+    "resetPassword": "Reset password",
+    "resetLinkHint": "Share this one-time link with the user. Link valid for 24 hours.",
+    "resetLink": "Password reset link",
+    "resetEmailed": "Also sent by email.",
+    "delete": "Delete user",
+    "deleteTitle": "Delete user {{name}}?",
+    "deleteDescription": "The account will be removed and personal data (name and email) erased. Their content stays attributed to \"Deleted user\". This cannot be undone.",
+    "deleteConfirmLabel": "Type {{email}} to confirm"
   },
   "roles": {
     "admin": "Admin",
@@ -32,6 +41,8 @@
   "workspace": {
     "title": "Workspace settings",
     "name": "Workspace name",
-    "defaultLocale": "Default language"
+    "defaultLocale": "Default language",
+    "timeZone": "Time zone",
+    "timeZoneHint": "Used for report day boundaries (burndown, cumulative flow)."
   }
 }

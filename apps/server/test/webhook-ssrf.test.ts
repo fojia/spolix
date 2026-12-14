@@ -199,7 +199,7 @@ describe('webhook SSRF protection (default configuration)', () => {
     // Public-looking hostnames still register (DNS is enforced at delivery).
     const ok = await admin.call('POST', '/projects/WEB/webhooks', {
       url: 'https://example.com/hook',
-      events: ['issue.updated'],
+      events: ['issue.created'],
     });
     expect(ok.status).toBe(200);
   });
@@ -209,7 +209,7 @@ describe('webhook SSRF protection (default configuration)', () => {
     await createProject(admin, 'WEB');
     const hook = await admin.ok('POST', '/projects/WEB/webhooks', {
       url: 'https://example.com/hook',
-      events: ['issue.updated'],
+      events: ['issue.created'],
     });
     const response = await admin.call('PATCH', `/projects/WEB/webhooks/${hook.id}`, {
       url: 'http://192.168.1.1/hook',
@@ -234,7 +234,7 @@ describe('webhook SSRF protection (default configuration)', () => {
       // `localhost` passes the static registration check but resolves to a private address.
       const hook = await admin.ok('POST', '/projects/WEB/webhooks', {
         url: `http://localhost:${port}/hook`,
-        events: ['issue.updated'],
+        events: ['issue.created'],
       });
       await admin.ok('POST', '/projects/WEB/issues', { title: 'Trigger delivery' });
 

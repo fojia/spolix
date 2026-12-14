@@ -81,7 +81,7 @@
     "history": "History"
   },
   "delete": "Delete issue",
-  "deleteConfirm": "Delete {{key}}? Subtasks will be deleted too. This can't be undone.",
+  "deleteConfirm": "Move {{key}} to the project trash? Subtasks will be moved too. You can restore it from the project trash.",
   "copyLink": "Copy link",
   "openFull": "Open in full page",
   "close": "Close",
@@ -142,5 +142,6 @@
   "addProperty": "Property",
   "addPropertyMenu": "Add property",
   "addLabel": "Add label",
-  "breadcrumbs": "Breadcrumbs"
+  "breadcrumbs": "Breadcrumbs",
+  "deletedUser": "Deleted user"
 }

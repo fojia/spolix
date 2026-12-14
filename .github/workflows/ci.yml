@@ -71,6 +71,13 @@ jobs:
           tar -xzf kubeconform.tar.gz kubeconform
           sudo install kubeconform /usr/local/bin/kubeconform
       - run: helm lint deploy/helm/spolix
+      - name: Reject multiple replicas
+        run: |
+          if helm template app ./deploy/helm/spolix --set replicaCount=2,database.url=postgres://x; then
+            echo "expected helm template to reject replicaCount=2" >&2
+            exit 1
+          fi
+          helm template app ./deploy/helm/spolix --set replicaCount=0,database.url=postgres://x | kubeconform -strict -ignore-missing-schemas
       - name: Validate rendered manifests
         run: |
           helm template app ./deploy/helm/spolix | kubeconform -strict -ignore-missing-schemas

@@ -169,7 +169,7 @@ describe('auth', () => {
     expect((await login(ADMIN.email, 'new-password')).statusCode).toBe(200);
   });
 
-  it('password change with an API token revokes all sessions', async () => {
+  it('password change requires a session rather than an API token', async () => {
     const first = await setupWorkspace(app);
     const second = sessionCookie(await login(ADMIN.email, ADMIN.password));
     const created = await app.inject({
@@ -186,11 +186,12 @@ describe('auth', () => {
       headers: { authorization: `Bearer ${token}` },
       payload: { currentPassword: ADMIN.password, newPassword: 'new-password' },
     });
-    expect(changed.statusCode).toBe(204);
+    expect(changed.statusCode).toBe(403);
+    expect(changed.json().error.code).toBe('SESSION_REQUIRED');
 
     for (const cookie of [first, second]) {
       const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } });
-      expect(me.statusCode).toBe(401);
+      expect(me.statusCode).toBe(200);
     }
     const tokenMe = await app.inject({
       method: 'GET',

@@ -1,22 +1,38 @@
 {
   "mention": {
     "subject": "[{{app}}] {{actor}} mentioned you in {{key}}",
-    "body": "{{actor}} mentioned you in {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+    "body": "{{actor}} mentioned you in {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
   },
   "comment": {
     "subject": "[{{app}}] New comment on {{key}}",
-    "body": "{{actor}} commented on {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+    "body": "{{actor}} commented on {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
   },
   "assigned": {
     "subject": "[{{app}}] You were assigned to {{key}}",
-    "body": "{{actor}} assigned you to {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+    "body": "{{actor}} assigned you to {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
   },
   "issue.updated": {
     "subject": "[{{app}}] {{key}} was updated",
-    "body": "{{actor}} updated {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}"
+    "body": "{{actor}} updated {{key}}: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
   },
   "invitation": {
     "subject": "[{{app}}] You've been invited to {{workspace}}",
     "body": "You've been invited to join {{workspace}} on {{app}}.\n\nAccept the invitation: {{url}}\n\nThe link expires in 7 days."
+  },
+  "passwordReset": {
+    "subject": "[{{app}}] Reset your password",
+    "body": "A password reset was requested for your {{app}} account.\n\nReset password: {{url}}\n\nThe link expires in {{expires}}. If you didn't ask for this, you can ignore this email."
+  },
+  "passwordResetExpires": {
+    "short": "1 hour",
+    "long": "24 hours"
+  },
+  "due.soon": {
+    "subject": "[{{app}}] {{key}} is due tomorrow: {{title}}",
+    "body": "{{key}} is due soon: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
+  },
+  "due.overdue": {
+    "subject": "[{{app}}] {{key}} is overdue: {{title}}",
+    "body": "{{key}} is overdue: {{title}}\n\nOpen: {{url}}\n\n— {{app}}\n\nManage email notifications: {{settings}}"
   }
 }

@@ -1,8 +1,18 @@
 import { canProject, type ProjectAction, type ProjectRole } from '@app/shared';
-import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { Db, Tx } from '../db/client.ts';
-import { projectMembers, projects, type ProjectRow, type UserRow, users } from '../db/schema.ts';
+import {
+  activity,
+  comments,
+  issues,
+  pages,
+  projectMembers,
+  projects,
+  type ProjectRow,
+  type UserRow,
+  users,
+} from '../db/schema.ts';
 import { requireAuth } from './auth.ts';
 import { AppError } from './errors.ts';
 
@@ -77,10 +87,38 @@ export async function projectPeople(db: Db | Tx, project: Pick<ProjectRow, 'id' 
     project.visibility === 'workspace'
       ? or(sql`${users.workspaceRole} <> 'guest'`, isMember)
       : or(eq(users.workspaceRole, 'admin'), isMember);
+  const issueHistory = sql`exists (
+    select 1 from ${issues}
+    where ${issues.projectId} = ${project.id}
+      and (${issues.assigneeId} = ${users.id} or ${issues.reporterId} = ${users.id})
+  )`;
+  const commentHistory = sql`exists (
+    select 1 from ${comments}
+    inner join ${issues} on ${issues.id} = ${comments.issueId}
+    where ${issues.projectId} = ${project.id} and ${comments.authorId} = ${users.id}
+  )`;
+  const activityHistory = sql`exists (
+    select 1 from ${activity}
+    where ${activity.projectId} = ${project.id} and ${activity.actorId} = ${users.id}
+  )`;
+  const pageHistory = sql`exists (
+    select 1 from ${pages}
+    where ${pages.projectId} = ${project.id} and ${pages.createdBy} = ${users.id}
+  )`;
+  const deletedWithHistory = and(
+    isNotNull(users.deletedAt),
+    or(issueHistory, commentHistory, activityHistory, pageHistory),
+  );
   return db
-    .select({ id: users.id, name: users.name, email: users.email, isActive: users.isActive })
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      isActive: users.isActive,
+      deleted: sql<boolean>`${users.deletedAt} is not null`,
+    })
     .from(users)
-    .where(or(and(eq(users.isActive, true), hasAccess), isMember))
+    .where(or(and(eq(users.isActive, true), hasAccess), isMember, deletedWithHistory))
     .orderBy(users.name);
 }
 

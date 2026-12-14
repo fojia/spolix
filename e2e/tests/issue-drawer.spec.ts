@@ -59,7 +59,7 @@ test('issue drawer: hotkey creation, subtasks, links, clone, history and delete'
     void dialog.accept();
   });
   await clone.getByTitle('Delete').click();
-  expect(confirmMessage).toContain('Delete DRW-4?');
+  expect(confirmMessage).toContain('Move DRW-4 to the project trash?');
   await expect(clone).toBeHidden();
   expect((await page.request.get('/api/v1/issues/DRW-4')).status()).toBe(404);
 });

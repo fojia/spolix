@@ -22,11 +22,11 @@
     "moveTo": "Переместить в…",
     "actions": "Действия для «{{title}}»",
     "delete": "Удалить",
-    "deleteConfirm": "Удалить «{{title}}»?",
-    "deleteSubtreeConfirm_one": "Удалить «{{title}}» и {{count}} подстраницу?",
-    "deleteSubtreeConfirm_few": "Удалить «{{title}}» и {{count}} подстраницы?",
-    "deleteSubtreeConfirm_many": "Удалить «{{title}}» и {{count}} подстраниц?",
-    "deleteSubtreeConfirm_other": "Удалить «{{title}}» и {{count}} подстраниц?",
+    "deleteConfirm": "Переместить «{{title}}» в корзину проекта? Её можно восстановить из корзины проекта.",
+    "deleteSubtreeConfirm_one": "Переместить «{{title}}» и {{count}} подстраницу в корзину проекта? Их можно восстановить из корзины проекта.",
+    "deleteSubtreeConfirm_few": "Переместить «{{title}}» и {{count}} подстраницы в корзину проекта? Их можно восстановить из корзины проекта.",
+    "deleteSubtreeConfirm_many": "Переместить «{{title}}» и {{count}} подстраниц в корзину проекта? Их можно восстановить из корзины проекта.",
+    "deleteSubtreeConfirm_other": "Переместить «{{title}}» и {{count}} подстраниц в корзину проекта? Их можно восстановить из корзины проекта.",
     "expand": "Развернуть",
     "collapse": "Свернуть"
   },
@@ -87,5 +87,18 @@
   },
   "linkedIssues": {
     "title": "Связанные задачи"
+  },
+  "versions": {
+    "title": "История версий",
+    "empty": "Версий пока нет. Они появятся после первого сохранения.",
+    "current": "текущая",
+    "restore": "Восстановить эту версию",
+    "restoreConfirm": "Текущее содержимое будет сохранено как версия перед восстановлением."
+  },
+  "exportMarkdown": "Экспорт в Markdown",
+  "import": {
+    "menu": "Импорт Markdown",
+    "progress": "Импорт {{done}}/{{total}}…",
+    "tooLarge": "Файл больше 2 МБ"
   }
 }

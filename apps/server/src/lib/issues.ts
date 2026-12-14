@@ -29,6 +29,7 @@ import type { IssueRecord } from './dto.ts';
 import { AppError } from './errors.ts';
 import { watchIssue } from './notify.ts';
 import { assertAssignable, lockProject } from './project-access.ts';
+import { insertTrashItem, snapshotIssueTree } from './trash.ts';
 import { refreshIssueSearchVector } from './search-vector.ts';
 
 const labelIdsSql = sql<
@@ -466,9 +467,9 @@ export async function deleteIssue(
   project: ProjectRow,
   actorId: string,
   issue: IssueRecord,
-): Promise<{ ids: string[]; storageKeys: string[] }> {
+): Promise<{ ids: string[]; keys: Record<string, string>; storageKeys: string[] }> {
   const subtasks = await tx
-    .select({ id: issues.id, documentId: issues.documentId })
+    .select({ id: issues.id, number: issues.number, documentId: issues.documentId })
     .from(issues)
     .innerJoin(issueTypes, eq(issueTypes.id, issues.typeId))
     .where(and(eq(issues.parentId, issue.id), eq(issueTypes.level, 'subtask')));
@@ -476,13 +477,29 @@ export async function deleteIssue(
     .select({ documentId: issues.documentId })
     .from(issues)
     .where(eq(issues.id, issue.id));
-  if (!own) return { ids: [], storageKeys: [] };
+  if (!own) return { ids: [], keys: {}, storageKeys: [] };
   const ids = [issue.id, ...subtasks.map((s) => s.id)];
   const attachmentRows = await tx
     .select({ storageKey: attachments.storageKey })
     .from(attachments)
     .where(inArray(attachments.issueId, ids));
   const storageKeys = attachmentRows.map((row) => row.storageKey);
+  const epicChildren = await tx
+    .select({ id: issues.id })
+    .from(issues)
+    .innerJoin(issueTypes, eq(issueTypes.id, issues.typeId))
+    .where(and(eq(issues.parentId, issue.id), ne(issueTypes.level, 'subtask')));
+  const snapshot = await snapshotIssueTree(tx, ids, issue.id);
+  snapshot.epicChildren = epicChildren.map((row) => row.id);
+  await insertTrashItem(tx, {
+    projectId: project.id,
+    kind: 'issue',
+    title: issue.title,
+    label: issue.key,
+    deletedBy: actorId,
+    snapshot,
+    storageKeys,
+  });
   await tx.delete(issues).where(inArray(issues.id, ids));
   await tx
     .delete(documents)
@@ -493,5 +510,9 @@ export async function deleteIssue(
     action: 'issue.deleted',
     payload: { issueId: issue.id, key: issue.key, title: issue.title },
   });
-  return { ids, storageKeys };
+  const keys = Object.fromEntries([
+    [issue.id, issue.key],
+    ...subtasks.map((subtask) => [subtask.id, `${project.key}-${subtask.number}`] as const),
+  ]);
+  return { ids, keys, storageKeys };
 }

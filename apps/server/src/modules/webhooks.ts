@@ -1,12 +1,21 @@
-import { updateWebhookInputSchema, webhookInputSchema, webhookSchema, type Webhook } from '@app/shared';
+import {
+  updateWebhookInputSchema,
+  webhookDeliverySchema,
+  webhookInputSchema,
+  webhookSchema,
+  type Webhook,
+  type WebhookDelivery,
+} from '@app/shared';
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { webhooks } from '../db/schema.ts';
+import { webhookDeliveries, webhooks } from '../db/schema.ts';
 import { AppError } from '../lib/errors.ts';
 import { requireProject } from '../lib/project-access.ts';
 import { checkWebhookUrl } from '../lib/ssrf.ts';
+import { createWebhookDelivery, redeliverWebhookPayload } from '../lib/webhooks.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
 const itemParams = keyParams.extend({ id: z.uuid() });
@@ -20,6 +29,28 @@ const toDto = (row: typeof webhooks.$inferSelect): Webhook => ({
   lastStatus: row.lastStatus,
   lastError: row.lastError,
 });
+
+const toDeliveryDto = (row: typeof webhookDeliveries.$inferSelect): WebhookDelivery => ({
+  id: row.id,
+  event: row.event,
+  status: row.status,
+  attempts: row.attempts,
+  responseStatus: row.responseStatus,
+  error: row.error,
+  createdAt: row.createdAt.toISOString(),
+  lastAttemptAt: row.lastAttemptAt?.toISOString() ?? null,
+  nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
+});
+
+async function requireHook(app: FastifyInstance, projectId: string, id: string) {
+  const [hook] = await app.db
+    .select()
+    .from(webhooks)
+    .where(and(eq(webhooks.id, id), eq(webhooks.projectId, projectId)))
+    .limit(1);
+  if (!hook) throw new AppError('NOT_FOUND');
+  return hook;
+}
 
 export const webhooksRoutes: FastifyPluginAsyncZod = async (app) => {
   /**
@@ -90,6 +121,64 @@ export const webhooksRoutes: FastifyPluginAsyncZod = async (app) => {
         .returning();
       if (!row) throw new AppError('NOT_FOUND');
       return toDto(row);
+    },
+  );
+
+  app.get(
+    '/projects/:key/webhooks/:id/deliveries',
+    {
+      schema: {
+        params: itemParams,
+        response: { 200: z.object({ deliveries: z.array(webhookDeliverySchema) }) },
+      },
+    },
+    async (request) => {
+      const { project } = await requireProject(request, request.params, 'project.manage');
+      await requireHook(app, project.id, request.params.id);
+      const rows = await app.db
+        .select()
+        .from(webhookDeliveries)
+        .where(eq(webhookDeliveries.webhookId, request.params.id))
+        .orderBy(desc(webhookDeliveries.createdAt))
+        .limit(50);
+      return { deliveries: rows.map(toDeliveryDto) };
+    },
+  );
+
+  app.post(
+    '/projects/:key/webhooks/:id/deliveries/:deliveryId/redeliver',
+    {
+      schema: {
+        params: itemParams.extend({ deliveryId: z.uuid() }),
+        response: { 200: webhookDeliverySchema },
+      },
+    },
+    async (request) => {
+      const { project } = await requireProject(request, request.params, 'project.manage');
+      const hook = await requireHook(app, project.id, request.params.id);
+      const [source] = await app.db
+        .select()
+        .from(webhookDeliveries)
+        .where(
+          and(eq(webhookDeliveries.id, request.params.deliveryId), eq(webhookDeliveries.webhookId, hook.id)),
+        )
+        .limit(1);
+      if (!source) throw new AppError('NOT_FOUND');
+      return toDeliveryDto(await redeliverWebhookPayload(app, hook, source));
+    },
+  );
+
+  app.post(
+    '/projects/:key/webhooks/:id/test',
+    {
+      schema: { params: itemParams, response: { 200: webhookDeliverySchema } },
+    },
+    async (request) => {
+      const { project } = await requireProject(request, request.params, 'project.manage');
+      const hook = await requireHook(app, project.id, request.params.id);
+      return toDeliveryDto(
+        await createWebhookDelivery(app, hook, 'ping', { webhookId: hook.id }, project.key),
+      );
     },
   );
 

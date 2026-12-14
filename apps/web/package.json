@@ -29,6 +29,7 @@
     "@tiptap/extension-mention": "3.34.0",
     "@tiptap/extension-table": "3.34.0",
     "@tiptap/extensions": "3.34.0",
+    "@tiptap/markdown": "3.34.0",
     "@tiptap/pm": "3.34.0",
     "@tiptap/react": "3.34.0",
     "@tiptap/starter-kit": "3.34.0",

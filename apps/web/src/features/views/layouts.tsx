@@ -191,12 +191,12 @@ export function BoardLayout(props: LayoutProps) {
       renderOverlay={render}
       disabled={!project.canWrite}
     >
-      <div className="flex gap-3 overflow-x-auto px-1 pb-4">
+      <div className="flex min-w-0 snap-x gap-3 overflow-x-auto px-1 pb-4 max-sm:w-[calc(100vw-1.5rem)] [contain:inline-size]">
         {groups.map((group) => (
           <section
             key={group.key}
             data-group={group.key}
-            className="flex w-72 shrink-0 flex-col rounded-xl bg-secondary ring-1 ring-border/60"
+            className="flex w-72 shrink-0 snap-start flex-col rounded-xl bg-secondary ring-1 ring-border/60"
           >
             <header className="flex items-center gap-2 px-3.5 pb-1 pt-3 text-[13px] font-medium">
               {query.groupBy && (
@@ -352,7 +352,7 @@ export function TableLayout({ project, result, query, display, onOpen, onSort, s
       : t(`fields.${column as 'key'}`);
 
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="min-w-0 overflow-x-auto rounded-md border">
       <table className="w-full text-sm">
         <thead className="bg-muted/40 text-left text-muted-foreground">
           <tr>

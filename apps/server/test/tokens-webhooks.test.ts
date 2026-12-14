@@ -97,7 +97,14 @@ describe('webhooks', () => {
     try {
       const hook = await admin.ok('POST', '/projects/WEB/webhooks', {
         url: `http://127.0.0.1:${port}/hook`,
-        events: ['issue.updated', 'project.updated', 'comment.created', 'comment.updated', 'comment.deleted'],
+        events: [
+          'issue.created',
+          'issue.updated',
+          'project.updated',
+          'comment.created',
+          'comment.updated',
+          'comment.deleted',
+        ],
       });
       expect(hook.secret).toBeTruthy();
 
@@ -106,7 +113,7 @@ describe('webhooks', () => {
       for (let i = 0; i < 50 && received.length === 0; i++) await new Promise((r) => setTimeout(r, 50));
       expect(received.length).toBeGreaterThan(0);
       const payload = JSON.parse(received[0]!.body);
-      expect(payload.event).toBe('issue.updated');
+      expect(payload.event).toBe('issue.created');
       expect(payload.projectKey).toBe('WEB');
       expect(payload.data.type).toBe('issue.changed');
       expect(received[0]!.headers['x-app-signature']).toMatch(/^sha256=/);
@@ -153,7 +160,7 @@ describe('oidc', () => {
   it('reports providers and 404s login when OIDC is not configured', async () => {
     const providers = await app.inject({ method: 'GET', url: '/api/v1/auth/providers' });
     expect(providers.statusCode).toBe(200);
-    expect(providers.json()).toEqual({ oidc: false, ldap: false });
+    expect(providers.json()).toEqual({ oidc: false, ldap: false, passwordReset: false });
 
     const login = await app.inject({ method: 'GET', url: '/api/v1/auth/oidc/login' });
     expect(login.statusCode).toBe(404);

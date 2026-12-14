@@ -11,7 +11,8 @@
     "myTasks": "My tasks",
     "projects": "Projects",
     "admin": "Administration",
-    "profile": "Profile"
+    "profile": "Profile",
+    "menu": "Menu"
   },
   "theme": {
     "label": "Theme",
@@ -67,7 +68,9 @@
       "mention": "mentioned you in",
       "comment": "commented on",
       "assigned": "assigned you to",
-      "issue.updated": "updated"
+      "issue.updated": "updated",
+      "due.soon": "due tomorrow:",
+      "due.overdue": "overdue:"
     }
   },
   "shortcuts": {
@@ -84,6 +87,7 @@
     "conflict": "This document was changed by someone else. Reload to see the latest version — your unsaved edits will be lost.",
     "reload": "Reload",
     "link": "Link",
+    "image": "Insert image",
     "linkUrl": "https://example.com or /path",
     "linkApply": "Apply",
     "linkRemove": "Remove link"
@@ -105,5 +109,6 @@
     "unavailable": "Page unavailable",
     "searchHint": "Type to search pages",
     "noResults": "No pages found"
-  }
+  },
+  "deletedUser": "Deleted user"
 }

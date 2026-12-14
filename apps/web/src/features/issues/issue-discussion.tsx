@@ -1,4 +1,4 @@
-import type { Activity, Comment, DocumentContent, IssueDetails } from '@app/shared';
+import type { Activity, Attachment, Comment, DocumentContent, IssueDetails } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Lock } from 'lucide-react';
@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/avatar.tsx';
 import { FormError } from '@/components/form.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { api } from '@/lib/api.ts';
+import { api, uploadFile } from '@/lib/api.ts';
 import { useFormatters } from '@/lib/format.ts';
 import { activityQuery, commentsQuery, meQuery } from '@/lib/queries.ts';
 import { useErrorMessage } from '@/lib/use-error-message.ts';
@@ -14,6 +14,9 @@ import { cn } from '@/lib/utils.ts';
 import { EMPTY_DOC, Editor } from '../editor/editor.tsx';
 import type { MentionUser } from '../editor/mention.tsx';
 import type { ProjectContext } from '../projects/use-project.ts';
+
+const uploadInlineImage = (issueKey: string) => async (file: File) =>
+  (await uploadFile<Attachment>(`/issues/${issueKey}/attachments?inline=true`, file)).id;
 
 export function IssueDiscussion({
   details,
@@ -112,9 +115,9 @@ function Comments({
           <Editor
             key={composerKey}
             content={EMPTY_DOC}
-            toolbar={false}
             placeholder={t('comments.placeholder')}
             mentionUsers={mentionUsers}
+            uploadImage={uploadInlineImage(issueKey)}
             onChange={(content, empty) => setDraft({ content, empty })}
             onSubmit={submit}
           />
@@ -213,9 +216,9 @@ function CommentItem({
           <div className="grid gap-2 rounded-md border p-2">
             <Editor
               content={comment.body}
-              toolbar={false}
               autofocus
               mentionUsers={mentionUsers}
+              uploadImage={uploadInlineImage(issueKey)}
               onChange={(content) => setBody(content)}
               onSubmit={() => update.mutate()}
             />

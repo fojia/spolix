@@ -1,5 +1,5 @@
-import { APP_NAME, type Locale, type NotificationType } from '@app/shared';
-import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { APP_NAME, type EmailNotifications, type Locale, type NotificationType } from '@app/shared';
+import { and, eq, gt, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Db, Tx } from '../db/client.ts';
 import {
@@ -81,7 +81,8 @@ export type NotifyInput = {
  * Recipients are filtered to active users who can see the issue's project;
  * the actor never notifies themselves.
  */
-export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
+export async function notifyUsers(app: FastifyInstance, input: NotifyInput, tx?: Tx) {
+  const db: Db | Tx = tx ?? app.db;
   const ids = [...new Set(input.userIds)].filter((id) => id && id !== input.actorId);
   if (!ids.length) return;
 
@@ -90,7 +91,7 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
   let issueTitle: string | null = null;
   let projectKey: string | null = null;
   if (input.issueId) {
-    const [row] = await app.db
+    const [row] = await db
       .select({
         project: projects,
         key: sql<string>`${projects.key} || '-' || ${issues.number}`,
@@ -106,17 +107,17 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
     issueTitle = row.title;
     projectKey = row.project.key;
   } else if (input.projectId) {
-    const [row] = await app.db.select().from(projects).where(eq(projects.id, input.projectId)).limit(1);
+    const [row] = await db.select().from(projects).where(eq(projects.id, input.projectId)).limit(1);
     if (!row) return;
     project = row;
     projectKey = row.key;
   }
 
   const recipients = project
-    ? await visibleUserIds(app.db, project, ids)
+    ? await visibleUserIds(db, project, ids)
     : new Set(
         (
-          await app.db
+          await db
             .select({ id: users.id })
             .from(users)
             .where(and(inArray(users.id, ids), eq(users.isActive, true)))
@@ -125,16 +126,19 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
   if (!recipients.size) return;
 
   const recipientIds = [...recipients];
-  await app.db.insert(notifications).values(
-    recipientIds.map((userId) => ({
-      userId,
-      actorId: input.actorId ?? null,
-      type: input.type,
-      issueId: input.issueId ?? null,
-      commentId: input.commentId ?? null,
-      data: { ...(input.data ?? {}), issueKey, projectKey },
-    })),
-  );
+  const inserted = await db
+    .insert(notifications)
+    .values(
+      recipientIds.map((userId) => ({
+        userId,
+        actorId: input.actorId ?? null,
+        type: input.type,
+        issueId: input.issueId ?? null,
+        commentId: input.commentId ?? null,
+        data: { ...(input.data ?? {}), issueKey, projectKey },
+      })),
+    )
+    .returning({ id: notifications.id, userId: notifications.userId });
 
   for (const userId of recipientIds) {
     app.events.publish({ type: 'notifications.changed', userId });
@@ -143,16 +147,54 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
   const emailer = app.emailer;
   if (!emailer || !issueKey || !issueTitle || !projectKey) return;
   const [actor] = input.actorId
-    ? await app.db.select({ name: users.name }).from(users).where(eq(users.id, input.actorId)).limit(1)
+    ? await db.select({ name: users.name }).from(users).where(eq(users.id, input.actorId)).limit(1)
     : [null];
-  const recipientRows = await app.db
-    .select({ email: users.email, locale: users.locale })
+  const recipientRows = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      locale: users.locale,
+      emailNotifications: users.emailNotifications,
+    })
     .from(users)
     .where(inArray(users.id, recipientIds));
+  const preferenceKeys = {
+    mention: 'mention',
+    comment: 'comment',
+    assigned: 'assigned',
+    'issue.updated': 'issueUpdated',
+    'due.soon': 'due',
+    'due.overdue': 'due',
+  } satisfies Record<NotificationType, keyof EmailNotifications>;
+  const preferenceKey = preferenceKeys[input.type];
+  let emailRows = recipientRows.filter((r) => r.emailNotifications[preferenceKey]);
+  if (input.type === 'issue.updated' && emailRows.length) {
+    const recent = await db
+      .select({ userId: notifications.userId })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.issueId, input.issueId!),
+          inArray(
+            notifications.userId,
+            emailRows.map((r) => r.id),
+          ),
+          gt(notifications.createdAt, new Date(Date.now() - 15 * 60 * 1000)),
+          notInArray(
+            notifications.id,
+            inserted.map((row) => row.id),
+          ),
+        ),
+      );
+    const throttled = new Set(recent.map((row) => row.userId));
+    emailRows = emailRows.filter((row) => !throttled.has(row.id));
+  }
+
   const url = `${app.config.APP_URL}/issues/${issueKey}`;
+  const settings = new URL('/profile', app.config.APP_URL).toString();
   const actorName = actor?.name ?? '';
   await Promise.all(
-    recipientRows.map((r) => {
+    emailRows.map((r) => {
       const strings = emailStrings(r.locale as Locale, input.type);
       const fill = (s: string) =>
         s
@@ -161,7 +203,8 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
           .replaceAll('{{actor}}', actorName)
           .replaceAll('{{project}}', projectKey)
           .replaceAll('{{app}}', APP_NAME)
-          .replaceAll('{{url}}', url);
+          .replaceAll('{{url}}', url)
+          .replaceAll('{{settings}}', settings);
       return emailer
         .send({
           to: r.email,
@@ -174,8 +217,8 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput) {
 }
 
 function emailStrings(locale: Locale, type: NotificationType) {
-  const emails = (resources[locale] as { emails?: Record<string, { subject: string; body: string }> }).emails;
-  return emails?.[type] ?? emails?.['issue.updated'] ?? { subject: '{{key}} {{title}}', body: '{{url}}' };
+  const emails = resources[locale].emails;
+  return emails[type] ?? emails['issue.updated'];
 }
 
 // ---------- Document references (mentions & issue keys) ----------

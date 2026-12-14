@@ -168,7 +168,7 @@ describe('mentions and notifications', () => {
     const memberInbox = await member.ok('GET', '/notifications');
     const types = memberInbox.notifications.map((n: { type: string }) => n.type).sort();
     expect(types).toEqual(['comment', 'issue.updated']);
-    expect(sent.filter((m) => m.to === 'member@example.com')).toHaveLength(2);
+    expect(sent.filter((m) => m.to === 'member@example.com')).toHaveLength(1);
 
     await member.ok('PUT', `/issues/${issue.key}/watch`, { watched: false });
     details = await member.ok('GET', `/issues/${issue.key}`);

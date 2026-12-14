@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, inviteUser, setupAdmin, test } from './fixtures.ts';
+import { createProject, expect, inviteUser, setupAdmin, test } from './fixtures.ts';
 
 const section = (page: Page, name: string) =>
   page
@@ -35,6 +35,26 @@ test('projects list and creation: kanban and scrum templates', async ({ page }) 
   await expect(page.getByRole('link', { name: /Scrum Product/ })).toBeVisible();
   const projects = (await (await page.request.get('/api/v1/projects')).json()).projects;
   expect(projects.map((p: { key: string }) => p.key).sort()).toEqual(['KAN', 'SCR']);
+});
+
+test('project settings: archive and permanently delete a project', async ({ page }) => {
+  await setupAdmin(page.request);
+  await createProject(page.request, 'DEL');
+
+  await page.goto('/p/DEL/settings');
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByRole('button', { name: 'Restore project' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete project permanently' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete DEL permanently?' });
+  await expect(dialog.getByText(/All issues, pages, attachments and history/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Delete project permanently' })).toBeDisabled();
+  await dialog.getByLabel('Type DEL to confirm').fill('DEL');
+  await dialog.getByRole('button', { name: 'Delete project permanently' }).click();
+
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByRole('link', { name: /DEL Project/ })).toHaveCount(0);
+  expect((await page.request.get('/api/v1/projects/DEL')).status()).toBe(404);
 });
 
 test('project settings: general, features, members, statuses, types, labels and fields', async ({ page }) => {

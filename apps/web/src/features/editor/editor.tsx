@@ -22,6 +22,7 @@ import {
   Heading2,
   Heading3,
   Italic,
+  ImagePlus,
   Link2,
   List,
   ListChecks,
@@ -34,8 +35,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useErrorMessage } from '@/lib/use-error-message.ts';
 import { cn } from '@/lib/utils.ts';
 import { mentionExtension, mentionNode, type MentionUser } from './mention.tsx';
+import { IMAGE_TYPES, imageNode, uploadAndInsertImage } from './image.tsx';
 import { pageRefEditing, pageRefNode } from './page-ref.tsx';
 
 const baseExtensions = (
@@ -49,6 +52,7 @@ const baseExtensions = (
   }),
   mentionUsers?.length ? mentionExtension(mentionUsers) : mentionNode,
   pageRefNode,
+  imageNode,
   TaskList,
   TaskItem.configure({ nested: true }),
   TableKit.configure({ table: { resizable: false } }),
@@ -70,6 +74,7 @@ export function Editor({
   toolbarExtra,
   onReady,
   collab,
+  uploadImage,
 }: {
   content: DocumentContent;
   onChange?: (content: DocumentContent, isEmpty: boolean) => void;
@@ -92,16 +97,22 @@ export function Editor({
   onReady?: (editor: TiptapEditor | null) => void;
   /** Yjs collaboration session; `content` and `onChange` are ignored in this mode. */
   collab?: { document: YDoc; provider: HocuspocusProvider; user: { name: string; color: string } };
+  /** Uploads an image and resolves to its attachment id; enables paste, drop and toolbar insertion. */
+  uploadImage?: (file: File) => Promise<string>;
 }) {
   const onChangeRef = useRef(onChange);
   const onSubmitRef = useRef(onSubmit);
   const onLinkClickRef = useRef(onLinkClick);
   const onReadyRef = useRef(onReady);
+  const uploadImageRef = useRef(uploadImage);
+  const [uploadError, setUploadError] = useState<unknown>(null);
+  const errorMessage = useErrorMessage();
   useEffect(() => {
     onChangeRef.current = onChange;
     onSubmitRef.current = onSubmit;
     onLinkClickRef.current = onLinkClick;
     onReadyRef.current = onReady;
+    uploadImageRef.current = uploadImage;
   });
 
   const editor = useEditor({
@@ -129,6 +140,31 @@ export function Editor({
         }
         return false;
       },
+      handlePaste: (view, event) => {
+        const upload = uploadImageRef.current;
+        if (!upload) return false;
+        const images = [...(event.clipboardData?.files ?? [])].filter((file) => IMAGE_TYPES.has(file.type));
+        if (!images.length) return false;
+        event.preventDefault();
+        setUploadError(null);
+        for (const file of images) {
+          void uploadAndInsertImage(view, file, upload).catch((error: unknown) => setUploadError(error));
+        }
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const upload = uploadImageRef.current;
+        if (!upload || moved) return false;
+        const images = [...(event.dataTransfer?.files ?? [])].filter((file) => IMAGE_TYPES.has(file.type));
+        if (!images.length) return false;
+        event.preventDefault();
+        setUploadError(null);
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        for (const file of images) {
+          void uploadAndInsertImage(view, file, upload, pos).catch((error: unknown) => setUploadError(error));
+        }
+        return true;
+      },
       handleClick: (_view, _pos, event) => {
         if (event.metaKey || event.ctrlKey || event.button !== 0) return false;
         const anchor = (event.target as HTMLElement | null)?.closest?.('a');
@@ -151,16 +187,39 @@ export function Editor({
   }, [editor]);
 
   return (
-    <div className={cn('grid gap-2', className)}>
-      {editable && toolbar && editor && <Toolbar editor={editor} extra={toolbarExtra} />}
+    <div className={cn('grid min-w-0 gap-2', className)}>
+      {editable && toolbar && editor && (
+        <Toolbar
+          editor={editor}
+          extra={toolbarExtra}
+          uploadImage={uploadImage}
+          onUploadStart={() => setUploadError(null)}
+          onUploadError={setUploadError}
+        />
+      )}
       <EditorContent editor={editor} />
+      {uploadError !== null && (
+        <p className="text-xs text-destructive">{String(errorMessage(uploadError))}</p>
+      )}
     </div>
   );
 }
 
 export const EMPTY_DOC: DocumentContent = { type: 'doc', content: [] };
 
-function Toolbar({ editor, extra }: { editor: TiptapEditor; extra?: ReactNode }) {
+function Toolbar({
+  editor,
+  extra,
+  uploadImage,
+  onUploadStart,
+  onUploadError,
+}: {
+  editor: TiptapEditor;
+  extra?: ReactNode;
+  uploadImage?: (file: File) => Promise<string>;
+  onUploadStart: () => void;
+  onUploadError: (error: unknown) => void;
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -194,7 +253,7 @@ function Toolbar({ editor, extra }: { editor: TiptapEditor; extra?: ReactNode })
     [Table, false, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), 'Table'],
   ];
   return (
-    <div className="relative flex flex-wrap gap-0.5 rounded-md border bg-muted/30 p-0.5">
+    <div className="relative flex min-w-0 flex-wrap gap-0.5 rounded-md border bg-muted/30 p-0.5">
       {buttons.map(([Icon, active, run, label]) => (
         <button
           key={label}
@@ -205,16 +264,67 @@ function Toolbar({ editor, extra }: { editor: TiptapEditor; extra?: ReactNode })
           onMouseDown={(e) => e.preventDefault()}
           onClick={run}
           className={cn(
-            'rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground',
+            'rounded p-1.5 max-sm:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground',
             active && 'bg-accent text-foreground',
           )}
         >
           <Icon className="size-4" />
         </button>
       ))}
+      {uploadImage && (
+        <ImageControl
+          editor={editor}
+          uploadImage={uploadImage}
+          onUploadStart={onUploadStart}
+          onUploadError={onUploadError}
+        />
+      )}
       <LinkControl editor={editor} active={state.link} />
       {extra}
     </div>
+  );
+}
+
+function ImageControl({
+  editor,
+  uploadImage,
+  onUploadStart,
+  onUploadError,
+}: {
+  editor: TiptapEditor;
+  uploadImage: (file: File) => Promise<string>;
+  onUploadStart: () => void;
+  onUploadError: (error: unknown) => void;
+}) {
+  const { t } = useTranslation('common');
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) {
+            onUploadStart();
+            void uploadAndInsertImage(editor.view, file, uploadImage).catch(onUploadError);
+          }
+        }}
+      />
+      <button
+        type="button"
+        title={t('editor.image')}
+        aria-label={t('editor.image')}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => inputRef.current?.click()}
+        className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+      >
+        <ImagePlus className="size-4" />
+      </button>
+    </>
   );
 }
 
@@ -263,7 +373,7 @@ function LinkControl({ editor, active }: { editor: TiptapEditor; active: boolean
           }
         }}
         className={cn(
-          'rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground',
+          'rounded p-1.5 max-sm:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground',
           active && 'bg-accent text-foreground',
         )}
       >

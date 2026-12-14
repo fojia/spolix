@@ -331,8 +331,8 @@ function ViewContent({
     : null;
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
@@ -495,7 +495,7 @@ function ViewContent({
           )}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto max-sm:pb-1">
         {QUICK_FILTERS.map((chip) => {
           const active = chip.conditions.every((c) => overrides.conditions.some((o) => sameCondition(o, c)));
           return (
@@ -503,6 +503,7 @@ function ViewContent({
               key={chip.key}
               variant={active ? 'secondary' : 'outline'}
               size="sm"
+              className="shrink-0"
               aria-pressed={active}
               onClick={() =>
                 setOverrides((o) => ({
@@ -523,7 +524,7 @@ function ViewContent({
         {overrides.conditions.map((condition, index) => (
           <span
             key={index}
-            className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-1 text-xs"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-secondary px-2 py-1 text-xs"
           >
             {conditionLabel(condition)}
             <button

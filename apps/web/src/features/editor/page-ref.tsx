@@ -8,6 +8,7 @@ import { FileText } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api.ts';
+import { markdownContext } from './markdown-context.ts';
 import { pageSummaryQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -69,6 +70,13 @@ export const pageRefNode = Node.create({
       },
     ];
   },
+  renderMarkdown(node: { attrs?: { pageId?: string } }) {
+    const pageId = node.attrs?.pageId;
+    if (!pageId) return '';
+    const title = markdownContext.resolvePageTitle(pageId) ?? 'page';
+    return `[${title}](${markdownContext.origin}/wiki/${pageId})`;
+  },
+
   renderHTML({ node }) {
     return [
       'a',

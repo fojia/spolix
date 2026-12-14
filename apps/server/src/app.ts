@@ -29,6 +29,8 @@ import { createMetrics, type AppMetrics } from './lib/metrics.ts';
 import { originAllowed } from './lib/origin.ts';
 import { createStorage, type Storage } from './lib/storage.ts';
 import { createUpdateChecker, type FetchLike, type UpdateChecker } from './lib/update-check.ts';
+import { registerDueReminderSweep } from './lib/due-reminders.ts';
+import { registerTrashSweep } from './lib/trash.ts';
 import { registerWebhookDelivery } from './lib/webhooks.ts';
 import { adminRoutes } from './modules/admin.ts';
 import { attachmentsRoutes } from './modules/attachments.ts';
@@ -38,6 +40,7 @@ import { healthRoutes } from './modules/health.ts';
 import { importRoutes } from './modules/import.ts';
 import { issuesRoutes } from './modules/issues.ts';
 import { notificationsRoutes } from './modules/notifications.ts';
+import { trashRoutes } from './modules/trash.ts';
 import { oidcRoutes } from './modules/oidc.ts';
 import { pagesRoutes } from './modules/pages.ts';
 import { projectConfigRoutes } from './modules/project-config.ts';
@@ -110,6 +113,8 @@ export async function buildApp({
     await storage.close?.();
   });
   registerWebhookDelivery(app);
+  registerTrashSweep(app);
+  registerDueReminderSweep(app);
 
   app.addHook('onResponse', async (request, reply) => {
     if (request.url.split('?')[0] === '/metrics') return;
@@ -196,6 +201,7 @@ export async function buildApp({
       await api.register(notificationsRoutes);
       await api.register(attachmentsRoutes);
       await api.register(pagesRoutes);
+      await api.register(trashRoutes);
       await api.register(importRoutes);
       await api.register(reportsRoutes);
       await api.register(collabRoutes);

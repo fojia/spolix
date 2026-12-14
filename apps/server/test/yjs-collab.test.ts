@@ -32,7 +32,11 @@ describe('collaborative editing (Yjs)', () => {
     const documentId = row!.documentId;
 
     const hocuspocus = app.collab;
-    const context = await collabContext(app, { user: user!, sessionId: 'test-session' }, documentId);
+    const context = await collabContext(
+      app,
+      { user: user!, sessionId: 'test-session', via: 'session' as const },
+      documentId,
+    );
 
     const connection = await hocuspocus.openDirectConnection(`${DOC_NAME_PREFIX}${documentId}`, context);
     await connection.transact((document) => {
@@ -65,7 +69,11 @@ describe('collaborative editing (Yjs)', () => {
     let details = await admin.ok('GET', `/issues/${issue.key}`);
     const [user] = await db.select().from(users).where(eq(users.email, 'admin@example.com'));
     const documentId = details.document.documentId;
-    const context = await collabContext(app, { user: user!, sessionId: 'test-session' }, documentId);
+    const context = await collabContext(
+      app,
+      { user: user!, sessionId: 'test-session', via: 'session' as const },
+      documentId,
+    );
     const first = await app.collab.openDirectConnection(`${DOC_NAME_PREFIX}${documentId}`, context);
     await first.transact((document) => {
       const fragment = document.getXmlFragment('default');
@@ -122,7 +130,11 @@ describe('collaborative editing (Yjs)', () => {
     let details = await admin.ok('GET', `/pages/${page.id}`);
     const [user] = await db.select().from(users).where(eq(users.email, 'admin@example.com'));
     const documentId = details.document.documentId;
-    const context = await collabContext(app, { user: user!, sessionId: 'test-session' }, documentId);
+    const context = await collabContext(
+      app,
+      { user: user!, sessionId: 'test-session', via: 'session' as const },
+      documentId,
+    );
     const first = await app.collab.openDirectConnection(`${DOC_NAME_PREFIX}${documentId}`, context);
     await first.transact((document) => {
       const fragment = document.getXmlFragment('default');

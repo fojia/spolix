@@ -1,6 +1,6 @@
 import type { LoginInput, Me } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from '@/lib/use-document-title.ts';
@@ -19,7 +19,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [oidcError] = useState(() => new URLSearchParams(window.location.search).get('error') === 'oidc');
+  const [oidcError] = useState(() => new URLSearchParams(window.location.search).get('error'));
+  const [resetDone] = useState(() => new URLSearchParams(window.location.search).get('reset') === '1');
   const providers = useQuery(authProvidersQuery);
 
   const login = useMutation({
@@ -57,7 +58,22 @@ export function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <FormError>{errorMessage(login.error) ?? (oidcError ? t('login.oidcError') : null)}</FormError>
+        {providers.data?.passwordReset && (
+          <Link to="/forgot-password" className="-mt-2 text-sm text-primary hover:underline">
+            {t('login.forgotPassword')}
+          </Link>
+        )}
+        {resetDone && (
+          <p className="rounded-md border bg-accent/50 px-3 py-2 text-sm">{t('login.resetDone')}</p>
+        )}
+        <FormError>
+          {errorMessage(login.error) ??
+            (oidcError === 'oidc'
+              ? t('login.oidcError')
+              : oidcError === 'oidc_not_allowed'
+                ? t('login.oidcNotAllowed')
+                : null)}
+        </FormError>
         <button type="submit" className={buttonVariants()} disabled={login.isPending}>
           {t('login.submit')}
         </button>

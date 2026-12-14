@@ -70,7 +70,6 @@ import {
   projectPeople,
   requireProject,
 } from '../lib/project-access.ts';
-import { deleteStoredObjects } from '../lib/storage.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
 const issueParams = z.object({ issueKey: z.string().min(3).max(25) });
@@ -87,8 +86,8 @@ async function requireIssue(request: FastifyRequest, issueKey: string, action: P
 }
 
 export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
-  const issueChanged = (projectKey: string, issueId: string) =>
-    app.events.publish({ type: 'issue.changed', projectKey, issueId });
+  const issueChanged = (projectKey: string, issueId: string, created = false) =>
+    app.events.publish({ type: 'issue.changed', projectKey, issueId, ...(created && { created: true }) });
 
   const TRACKED_FIELDS = [
     'title',
@@ -136,7 +135,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'issues.write');
       const issue = await app.db.transaction((tx) => createIssue(tx, project, user.id, request.body));
-      issueChanged(project.key, issue.id);
+      issueChanged(project.key, issue.id, true);
       if (issue.assigneeId && issue.assigneeId !== user.id) {
         await notifyUsers(app, {
           userIds: [issue.assigneeId],
@@ -356,34 +355,39 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
         );
         if (current.length !== new Set(request.body.ids).size) throw new AppError('NOT_FOUND');
         const deletedIds = new Set<string>();
+        const keys: Record<string, string> = {};
         const storageKeys: string[] = [];
         for (const issue of current) {
           // A parent selected together with its subtask deletes it once via the cascade.
           if (deletedIds.has(issue.id)) continue;
           const result = await deleteIssue(tx, project, user.id, issue);
           for (const id of result.ids) deletedIds.add(id);
+          Object.assign(keys, result.keys);
           storageKeys.push(...result.storageKeys);
         }
-        return { ids: [...deletedIds], storageKeys };
+        return { ids: [...deletedIds], keys, storageKeys };
       });
-      await deleteStoredObjects(app.storage, deleted.storageKeys, (key, error) =>
-        request.log.warn({ err: error, key }, 'failed to delete attachment object'),
-      );
-      const deletedIds = deleted.ids;
-      for (const issueId of deletedIds)
-        app.events.publish({ type: 'issue.deleted', projectKey: project.key, issueId });
-      return { deleted: deletedIds.length };
+      for (const issueId of deleted.ids)
+        app.events.publish({
+          type: 'issue.deleted',
+          projectKey: project.key,
+          issueId,
+          issueKey: deleted.keys[issueId],
+        });
+      return { deleted: deleted.ids.length };
     },
   );
 
   app.delete('/issues/:issueKey', { schema: { params: issueParams } }, async (request, reply) => {
     const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
     const deleted = await app.db.transaction((tx) => deleteIssue(tx, project, user.id, issue));
-    await deleteStoredObjects(app.storage, deleted.storageKeys, (key, error) =>
-      request.log.warn({ err: error, key }, 'failed to delete attachment object'),
-    );
     for (const issueId of deleted.ids)
-      app.events.publish({ type: 'issue.deleted', projectKey: project.key, issueId });
+      app.events.publish({
+        type: 'issue.deleted',
+        projectKey: project.key,
+        issueId,
+        issueKey: deleted.keys[issueId],
+      });
     return reply.status(204).send();
   });
 
@@ -784,7 +788,18 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const pattern = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       const key = parseIssueKey(q);
       const access = accessibleProjectsCondition(user);
-      const tsQuery = sql`plainto_tsquery('simple', ${q})`;
+      // Prefix matching: sanitized words (letters/digits only — no tsquery syntax can survive)
+      // become an AND-ed `w:*` query, so partial words match descriptions too. When nothing
+      // survives sanitization the empty plainto fallback simply never matches the vector,
+      // leaving the title ILIKE/trigram logic as the only textual path.
+      const words = q
+        .split(/\s+/)
+        .slice(0, 8)
+        .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ''))
+        .filter(Boolean);
+      const tsQuery = words.length
+        ? sql`to_tsquery('simple', ${words.map((word) => `${word}:*`).join(' & ')})`
+        : sql`plainto_tsquery('simple', ${q})`;
       const [issueRows, projectRows, pageRows] = await Promise.all([
         app.db
           .select({

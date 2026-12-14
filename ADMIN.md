@@ -118,19 +118,22 @@ All settings are environment variables in `.env`; `.env.example` documents each 
 | `S3_ENDPOINT`                     | empty (AWS S3)          | Endpoint for S3-compatible storage                                                      |
 | `S3_REGION`                       | `us-east-1`             | S3 region/signing region                                                                |
 | `ATTACHMENT_MAX_MB`               | `25`                    | Maximum attachment size                                                                 |
+| `TRASH_RETENTION_DAYS`            | `30`                    | Days deleted issues/pages stay restorable before automatic purging                      |
 | `BACKUP_KEEP`                     | `7`                     | Daily backups kept by the opt-in `backup` compose service                               |
 | `BACKUP_BEFORE_MIGRATION`         | `false`                 | Write a backup before applying migrations at startup                                    |
 | `UPDATE_CHECK`                    | `true`                  | Ask GitHub once a day whether a newer release exists; shown to admins                   |
 | `WEBHOOKS_ALLOW_PRIVATE_NETWORKS` | `false`                 | Allow webhook delivery to private/loopback addresses (SSRF protection is on by default) |
 | `METRICS_TOKEN`                   | —                       | Enables `/metrics`; bearer token, minimum 16 characters                                 |
 | `SMTP_HOST` … `SMTP_FROM`         | empty (email disabled)  | Outgoing email for invitations and notifications, see [Email](#email-smtp)              |
+| `OIDC_ALLOWED_DOMAINS`            | empty (no restriction)  | Comma-separated exact email domains allowed to create SSO accounts                      |
+| `OIDC_AUTO_PROVISION`             | `true`                  | Whether verified SSO identities without an existing account may join automatically      |
 
 OIDC and LDAP variables are described in their own sections below.
 
 ## Email (SMTP)
 
 Email is optional. Without it Spolix works fully: notifications stay in the app and the admin copies
-invitation links by hand. To send invitation and notification emails, configure an SMTP server:
+invitation links by hand. To send invitation, notification and password-reset emails, configure an SMTP server:
 
 ```sh
 # .env
@@ -143,7 +146,8 @@ SMTP_FROM="Spolix <spolix@example.com>"
 ```
 
 Emails are queued in PostgreSQL and retried with backoff when the SMTP server is unavailable. Users
-receive them in their own interface language.
+receive them in their own interface language. Self-service “Forgot password?” reset requires SMTP; without it,
+admins can still generate reset links manually as described below.
 
 ## Single sign-on (OIDC)
 
@@ -161,10 +165,14 @@ In production the issuer and endpoints must use HTTPS.
 
 SSO accounts are matched by lowercase email. The provider must send `email` and the spec-compliant
 `email_verified: true` claim — a false, missing or malformed verification claim rejects the login.
-When the verified email does not exist yet, Spolix automatically creates an active workspace **member**
-with the workspace default locale. This is deliberate: the identity provider is the access boundary,
-so use its application assignment/group rules to decide who may enter the workspace. Existing password
-accounts with the same verified email are linked rather than duplicated; deactivated users cannot sign in.
+Existing active users — including password accounts with the same verified email — can sign in through SSO
+regardless of these restrictions and are linked rather than duplicated; deactivated users cannot sign in.
+Creating a new active workspace **member** requires `OIDC_AUTO_PROVISION=true` (the default) and, when
+`OIDC_ALLOWED_DOMAINS` is non-empty, an exact case-insensitive match of the email domain. Domain matching
+is exact: `example.com` does not include `sub.example.com`. New users receive the workspace default locale.
+With a public provider such as Google, GitLab.com or a GitHub-backed issuer, you must set
+`OIDC_ALLOWED_DOMAINS` or `OIDC_AUTO_PROVISION=false`; otherwise anyone who can authenticate there can
+join. When auto-provisioning is off or the domain is not allowed, use invitations to admit users.
 OIDC-only accounts have no password and cannot use password login or password change unless a password is
 later set administratively ([`reset-password`](#maintenance-commands)).
 
@@ -188,9 +196,17 @@ Use `ldaps://` whenever possible, or `ldap://` with `LDAP_START_TLS=true`. Produ
 succeeds, Spolix links an existing active account with the same lowercase email or creates a workspace **member** with
 the workspace default locale (the same just-in-time provisioning rule as OIDC). Deactivated users cannot sign in.
 
+## User deletion and privacy
+
+Deactivating a user is reversible: the account, name, email address, memberships and assignments remain in place
+and can be restored later. Deleting a user from the admin users page is irreversible anonymization instead: the
+account is deactivated, credentials and personal identifiers are erased, sessions and API tokens are revoked, and
+open issues are unassigned. Historical content such as comments, reports and activity remains attributed to
+“Deleted user” so project history stays readable.
+
 ## Attachment storage
 
-By default attachments are stored in the `uploads` Docker volume (`STORAGE_DRIVER=local`).
+By default attachments are stored in the `uploads` Docker volume (`STORAGE_DRIVER=local`). Files belonging to trashed issues and pages are retained until the trash item is purged.
 For object storage set `STORAGE_DRIVER=s3` and `S3_BUCKET`; the app creates the bucket at startup when
 it does not exist. Static credentials are `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`; leave them empty to use
 the AWS SDK credential chain (for example instance/pod identity).
@@ -244,6 +260,7 @@ docker compose exec app node /app/dist/cli.js restore --from /backups/2026-01-01
 
 Restore is destructive: it truncates all tables and requires a database superuser
 (`session_replication_role`). Stop the app or accept downtime while restoring.
+Before permanently deleting an archived project, take a manual backup — project deletion is irreversible.
 
 **Scheduled backups** are an opt-in compose service that backs up daily into the `backups` volume
 (`/backups/<timestamp>`) and prunes all but the newest `BACKUP_KEEP` (default 7) directories:
@@ -284,6 +301,9 @@ comes back — the command is the same as above, only `DATABASE_URL` points at t
 # Set a new password for a user (printed once)
 docker compose exec app node /app/dist/cli.js reset-password --email admin@example.com
 
+# Alternatively, use the "Reset password" action on the admin users page: it generates
+# a one-time link valid for 24 hours and works without SMTP
+
 # List attachment files no longer referenced by any issue and older than 24 hours; add --yes to delete them
 docker compose exec app node /app/dist/cli.js storage-gc
 ```
@@ -320,6 +340,64 @@ scrape_configs:
 The endpoint exports Node.js process defaults plus `spolix_app_info`, HTTP request counters/durations labelled by
 route template, PostgreSQL pool state, and open realtime/collaboration websocket connections.
 
+## Webhooks
+
+Project admins manage outgoing webhooks in project settings. Available events are `issue.created`,
+`issue.updated`, `issue.deleted`, `project.updated`, `comment.created`, `comment.updated` and
+`comment.deleted`. Each request is a signed JSON POST with these headers:
+
+- `x-app-event`: event name;
+- `x-app-delivery`: unique delivery id (also `id` in the body);
+- `x-app-signature`: `sha256=<hex HMAC>` of the raw request body using the webhook secret shown once at creation.
+
+Node.js verification example:
+
+```js
+import crypto from 'node:crypto';
+
+const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+const received = req.headers['x-app-signature'] ?? '';
+if (
+  received.length !== expected.length ||
+  !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received))
+)
+  throw new Error('invalid webhook signature');
+```
+
+Payloads have the form `{ id, event, projectKey, createdAt, data }`. `data` keeps the realtime event fields
+(for example `issueId`) and includes snapshots; an `issue.updated` payload looks like:
+
+```json
+{
+  "id": "delivery-uuid",
+  "event": "issue.updated",
+  "projectKey": "WEB",
+  "createdAt": "2026-12-08T12:00:00.000Z",
+  "data": {
+    "type": "issue.changed",
+    "projectKey": "WEB",
+    "issueId": "issue-uuid",
+    "issue": {
+      "id": "issue-uuid",
+      "key": "WEB-42",
+      "title": "Example",
+      "url": "https://spolix.example.com/issues/WEB-42",
+      "status": { "id": "status-uuid", "name": "In Progress", "category": "in_progress" },
+      "assignee": { "id": "user-uuid", "name": "Ada", "email": "ada@example.com" }
+    }
+  }
+}
+```
+
+Comment events include issue and comment data; deletion events include the identifiers needed to remove local
+copies. Deliveries are retried on network errors, timeouts, HTTP 5xx and HTTP 429. Backoff is 1 minute,
+5 minutes, 30 minutes, 2 hours and 6 hours, with at most 6 attempts; other non-2xx statuses fail immediately.
+The project settings delivery log keeps deliveries for 30 days and supports test events and redelivery.
+Document autosaves produce at most one `issue.updated` delivery per issue per minute for each webhook.
+
+Webhook targets must be public HTTP(S) addresses; redirects are revalidated. Set
+`WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true` only when private/internal webhook receivers are intentional.
+
 ## Kubernetes (Helm)
 
 A Helm chart for Kubernetes lives in `deploy/helm/spolix` (the image defaults to the
@@ -332,13 +410,16 @@ helm install app ./deploy/helm/spolix \
 ```
 
 See `deploy/helm/spolix/values.yaml` for all options (ingress, OIDC, LDAP, SMTP, storage, PVC, metrics).
+Spolix runs as a single replica: realtime updates and collaborative editing are coordinated in process, so the chart
+rejects `replicaCount` greater than 1. For availability, rely on quick pod restarts and backups. Setting
+`replicaCount=0` stops the app, for example while restoring a backup.
 When using ingress-nginx, set `nginx.ingress.kubernetes.io/proxy-body-size` (for example `128m`) because its
 default 1m body limit can reject attachment and import uploads.
 
 `backup.enabled=true` installs a scheduled backup CronJob and backup PVC; set `backup.schedule`, `backup.timeZone`,
 and `backup.keep` as needed. With local attachment storage the job mounts the uploads PVC read-only and is constrained
-to the app node for ReadWriteOnce volumes; use S3 or an RWX volume for multi-node deployments. `metrics.enabled=true`
-configures the metrics secret, and `metrics.serviceMonitor.enabled=true` can render a Prometheus Operator
+to the app node for ReadWriteOnce volumes; use S3 or an RWX uploads volume when the backup job must run on a different
+node. `metrics.enabled=true` configures the metrics secret, and `metrics.serviceMonitor.enabled=true` can render a Prometheus Operator
 ServiceMonitor. LDAP is configured through the `ldap.*` values, with the bind password in a generated or existing
 secret.
 

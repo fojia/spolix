@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "email_notifications" jsonb DEFAULT '{"mention":true,"comment":true,"assigned":true,"issueUpdated":false}'::jsonb NOT NULL;

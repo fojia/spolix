@@ -28,6 +28,23 @@ async function upload(app: App, cookie: string, issueKey: string, content: Buffe
   });
 }
 
+async function uploadTo(
+  app: App,
+  cookie: string,
+  path: string,
+  content: Buffer,
+  filename = 'image.png',
+  contentType = 'image/png',
+) {
+  const form = multipartFile(content, filename, contentType);
+  return app.inject({
+    method: 'POST',
+    url: `/api/v1${path}`,
+    headers: { cookie, ...form.headers },
+    payload: form.payload,
+  });
+}
+
 const drivers: { name: string; env: NodeJS.ProcessEnv }[] = [
   { name: 'local', env: { ATTACHMENT_MAX_MB: '1' } },
 ];
@@ -102,7 +119,7 @@ for (const driver of drivers) {
       expect(await app.storage.list()).toEqual(before);
     });
 
-    it('deletes attachment objects when their issue is deleted', async () => {
+    it('keeps attachment objects when their issue is moved to trash', async () => {
       const { admin } = await setupTeam(app);
       await createProject(admin, 'WEB', 'kanban');
       const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Delete me' });
@@ -113,10 +130,10 @@ for (const driver of drivers) {
 
       const removed = await admin.call('DELETE', `/issues/${issue.key}`);
       expect(removed.status).toBe(204);
-      expect(await app.storage.exists(key)).toBe(false);
+      expect(await app.storage.exists(key)).toBe(true);
     });
 
-    it('bulk delete removes attachment objects from a parent and its subtask', async () => {
+    it('bulk delete keeps attachment objects from a parent and its subtask in trash', async () => {
       const { admin } = await setupTeam(app);
       const details = await createProject(admin, 'WEB');
       const subtaskType = details.issueTypes.find((t: { level: string }) => t.level === 'subtask').id;
@@ -135,7 +152,7 @@ for (const driver of drivers) {
         ids: [parent.id, child.id],
       });
       expect(removed.status).toBe(200);
-      for (const key of keys) expect(await app.storage.exists(key)).toBe(false);
+      for (const key of keys) expect(await app.storage.exists(key)).toBe(true);
     });
 
     it('forces active content types into downloads and serves passive media inline', async () => {
@@ -178,6 +195,168 @@ for (const driver of drivers) {
         const download = await uploadTyped('ok.bin', contentType);
         expect(download.headers['content-disposition']).toMatch(/^inline;/);
         expect(download.headers['x-content-type-options']).toBe('nosniff');
+      }
+    });
+
+    it('hides inline issue images from the attachment list but serves them by id', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Inline image' });
+
+      const created = await uploadTo(
+        app,
+        admin.cookie,
+        `/issues/${issue.key}/attachments?inline=true`,
+        Buffer.from('png-bytes'),
+      );
+      expect(created.statusCode).toBe(201);
+      expect(created.json()).toMatchObject({ issueId: issue.id, pageId: null, inline: true });
+      expect((await admin.ok('GET', `/issues/${issue.key}/attachments`)).attachments).toEqual([]);
+
+      const download = await app.inject({
+        method: 'GET',
+        url: `/api/v1/attachments/${created.json().id}`,
+        headers: { cookie: admin.cookie },
+      });
+      expect(download.statusCode).toBe(200);
+      expect(download.headers['content-type']).toBe('image/png');
+      expect(download.body).toBe('png-bytes');
+    });
+
+    it('does not publish realtime events for inline or page attachment writes', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Quiet inline uploads' });
+      const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Quiet page uploads' });
+      const seen: unknown[] = [];
+      const unsubscribe = app.events.subscribe((event) => seen.push(event));
+      try {
+        const inline = await uploadTo(
+          app,
+          admin.cookie,
+          `/issues/${issue.key}/attachments?inline=true`,
+          Buffer.from('png'),
+        );
+        expect(inline.statusCode).toBe(201);
+        expect(seen).toEqual([]);
+
+        const pageImage = await uploadTo(
+          app,
+          admin.cookie,
+          `/pages/${page.id}/attachments`,
+          Buffer.from('png'),
+        );
+        expect(pageImage.statusCode).toBe(201);
+        expect(seen).toEqual([]);
+
+        expect((await admin.call('DELETE', `/attachments/${inline.json().id}`)).status).toBe(204);
+        expect((await admin.call('DELETE', `/attachments/${pageImage.json().id}`)).status).toBe(204);
+        expect(seen).toEqual([]);
+
+        const regular = await upload(app, admin.cookie, issue.key, Buffer.from('regular'));
+        expect(regular.statusCode).toBe(201);
+        expect(seen).toEqual([{ type: 'issue.changed', projectKey: 'WEB', issueId: issue.id }]);
+        expect((await admin.call('DELETE', `/attachments/${regular.json().id}`)).status).toBe(204);
+        expect(seen).toEqual([
+          { type: 'issue.changed', projectKey: 'WEB', issueId: issue.id },
+          { type: 'issue.changed', projectKey: 'WEB', issueId: issue.id },
+        ]);
+      } finally {
+        unsubscribe();
+      }
+    });
+
+    it('rejects non-image inline uploads and removes the stored object', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Bad inline' });
+      const before = await app.storage.list();
+
+      const created = await uploadTo(
+        app,
+        admin.cookie,
+        `/issues/${issue.key}/attachments?inline=true`,
+        Buffer.from('not an image'),
+        'notes.txt',
+        'text/plain',
+      );
+      expect(created.statusCode).toBe(400);
+      expect(created.json().error).toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(await app.storage.list()).toEqual(before);
+    });
+
+    it('uploads page images, checks project access and keeps files when the page is moved to trash', async () => {
+      const { admin, member, guest } = await setupTeam(app);
+      await createProject(admin, 'SEC', 'kanban', { visibility: 'private' });
+      const page = await admin.ok('POST', '/projects/SEC/pages', { title: 'Architecture' });
+
+      const denied = await uploadTo(app, guest.cookie, `/pages/${page.id}/attachments`, Buffer.from('png'));
+      expect(denied.statusCode).toBe(404);
+
+      await admin.ok('POST', '/projects/SEC/members', { userId: member.id, role: 'member' });
+      const created = await uploadTo(app, member.cookie, `/pages/${page.id}/attachments`, Buffer.from('png'));
+      expect(created.statusCode).toBe(201);
+      expect(created.json()).toMatchObject({ issueId: null, pageId: page.id, inline: true });
+
+      const download = await app.inject({
+        method: 'GET',
+        url: `/api/v1/attachments/${created.json().id}`,
+        headers: { cookie: member.cookie },
+      });
+      expect(download.statusCode).toBe(200);
+      const noAccess = await app.inject({
+        method: 'GET',
+        url: `/api/v1/attachments/${created.json().id}`,
+        headers: { cookie: guest.cookie },
+      });
+      expect(noAccess.statusCode).toBe(404);
+
+      expect(await app.storage.exists(created.json().id)).toBe(true);
+      expect((await member.call('DELETE', `/pages/${page.id}`)).status).toBe(204);
+      expect(await app.storage.exists(created.json().id)).toBe(true);
+    });
+
+    it('rejects non-image page attachments', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Images' });
+      const response = await uploadTo(
+        app,
+        admin.cookie,
+        `/pages/${page.id}/attachments`,
+        Buffer.from('text'),
+        'notes.txt',
+        'text/plain',
+      );
+      expect(response.statusCode).toBe(400);
+    });
+
+    it('accepts UUID image references in documents and rejects invalid attachment ids', async () => {
+      const { admin } = await setupTeam(app);
+      await createProject(admin, 'WEB', 'kanban');
+      const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Document image' });
+      const imageDoc = (attachmentId: unknown) => ({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'before' }] },
+          { type: 'image', attrs: { attachmentId, alt: 'diagram' } },
+        ],
+      });
+
+      const valid = await admin.call('PUT', `/issues/${issue.key}/document`, {
+        content: imageDoc(crypto.randomUUID()),
+        version: 1,
+      });
+      expect(valid.status).toBe(200);
+      expect(valid.body.content.content[1].type).toBe('image');
+
+      for (const bad of ['not-a-uuid', null, 42]) {
+        const invalid = await admin.call('PUT', `/issues/${issue.key}/document`, {
+          content: imageDoc(bad),
+          version: 2,
+        });
+        expect(invalid.status).toBe(400);
+        expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
       }
     });
 

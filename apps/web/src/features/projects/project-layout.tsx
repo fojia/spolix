@@ -38,7 +38,7 @@ export function ProjectLayout({ projectKey, issueKey }: { projectKey: string; is
     void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, issue: key }) });
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className="rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary ring-1 ring-primary/20 ring-inset">
           {project.project.key}
@@ -65,8 +65,8 @@ export function ProjectLayout({ projectKey, issueKey }: { projectKey: string; is
           {tp('archivedBanner')}
         </div>
       )}
-      <nav className="flex items-center gap-1 border-b">
-        <div ref={tabsRef} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:thin]">
+      <nav className="flex min-w-0 items-center gap-1 overflow-x-auto border-b [scrollbar-width:thin]">
+        <div ref={tabsRef} className="flex items-center gap-1">
           {data.views.map((view) => (
             <Link
               key={view.id}

@@ -23,7 +23,26 @@ export const loginInputSchema = z.object({
   password: z.string().min(1).max(256),
 });
 
-export const authProvidersSchema = z.object({ oidc: z.boolean(), ldap: z.boolean() });
+export const authProvidersSchema = z.object({
+  oidc: z.boolean(),
+  ldap: z.boolean(),
+  passwordReset: z.boolean(),
+});
+
+export const emailNotificationsSchema = z.object({
+  mention: z.boolean(),
+  comment: z.boolean(),
+  assigned: z.boolean(),
+  issueUpdated: z.boolean(),
+  due: z.boolean(),
+});
+export const defaultEmailNotifications = {
+  mention: true,
+  comment: true,
+  assigned: true,
+  issueUpdated: false,
+  due: true,
+} satisfies z.infer<typeof emailNotificationsSchema>;
 
 export const userSchema = z.object({
   id: z.string(),
@@ -32,17 +51,31 @@ export const userSchema = z.object({
   locale: localeSchema,
   workspaceRole: workspaceRoleSchema,
   isActive: z.boolean(),
+  deleted: z.boolean(),
   createdAt: z.string(),
 });
 
+export const authSessionSchema = z.object({
+  id: z.uuid(),
+  current: z.boolean(),
+  userAgent: z.string().nullable(),
+  ip: z.string().nullable(),
+  createdAt: z.string(),
+  lastSeenAt: z.string().nullable(),
+  expiresAt: z.string(),
+});
+export type AuthSession = z.infer<typeof authSessionSchema>;
+export const authSessionListSchema = z.object({ sessions: z.array(authSessionSchema) });
+
 export const meSchema = z.object({
-  user: userSchema,
-  workspace: z.object({ name: z.string(), defaultLocale: localeSchema }),
+  user: userSchema.extend({ emailNotifications: emailNotificationsSchema }),
+  workspace: z.object({ name: z.string(), defaultLocale: localeSchema, timeZone: z.string() }),
 });
 
 export const updateMeInputSchema = z.object({
   name: personNameSchema.optional(),
   locale: localeSchema.optional(),
+  emailNotifications: emailNotificationsSchema.partial().optional(),
 });
 
 export const changePasswordInputSchema = z.object({
@@ -84,6 +117,11 @@ export const acceptInvitationInputSchema = z.object({
   locale: localeSchema,
 });
 
+export const passwordResetRequestSchema = z.object({ email: emailSchema });
+export const passwordResetPreviewSchema = z.object({ email: z.string() });
+export const passwordResetInputSchema = z.object({ password: passwordSchema });
+export const adminPasswordResetSchema = z.object({ url: z.string(), emailed: z.boolean() });
+
 export const updateStatusSchema = z.object({
   currentVersion: z.string(),
   /** True when the admin disabled the release check via UPDATE_CHECK=false. */
@@ -98,6 +136,7 @@ export type LoginInput = z.infer<typeof loginInputSchema>;
 export type AuthProviders = z.infer<typeof authProvidersSchema>;
 export type User = z.infer<typeof userSchema>;
 export type Me = z.infer<typeof meSchema>;
+export type EmailNotifications = z.infer<typeof emailNotificationsSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordInputSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserInputSchema>;

@@ -1,5 +1,8 @@
 # Default values for spolix.
 
+# Must be 0 or 1. Realtime updates and collaborative editing run in process, so multiple
+# replicas are not supported and the chart refuses to render them. Set 0 to stop the app,
+# e.g. while restoring a backup.
 replicaCount: 1
 
 image:
@@ -31,8 +34,9 @@ ingress:
   tls: []
 
 # Attachment object storage. The default local driver stores files in the uploads PVC.
-# Use driver=s3 for AWS S3 or an S3-compatible service. Multiple replicas require
-# driver=s3 because the default uploads PVC is ReadWriteOnce.
+# Use driver=s3 for AWS S3 or an S3-compatible service. The default uploads PVC is
+# ReadWriteOnce, so the scheduled backup job must run on the app node; S3 or an RWX
+# volume avoids that.
 storage:
   driver: local
   s3:
@@ -77,6 +81,7 @@ app:
   trustProxy: true
   logLevel: info
   attachmentMaxMb: 25
+  trashRetentionDays: 30
 
 oidc:
   enabled: false
@@ -85,6 +90,8 @@ oidc:
   clientSecret: ''
   redirectUri: ''
   scopes: 'openid profile email'
+  allowedDomains: ''
+  autoProvision: true
 
 smtp:
   host: ''

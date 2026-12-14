@@ -81,7 +81,11 @@ export async function backupDatabase(options: {
         manifest.tables[qualified] = { file: `db/${file}`, rows: rows.length };
         log(`  ${qualified}: ${rows.length} rows`);
       }
-      const { rows: referencedObjects } = await client.query('select storage_key as key from attachments');
+      const { rows: referencedObjects } = await client.query(
+        `select storage_key as key from attachments
+         union
+         select jsonb_array_elements_text(storage_keys) as key from trash_items`,
+      );
       objectKeys = referencedObjects.map((row) => row.key as string);
       await client.query('commit');
     } catch (error) {

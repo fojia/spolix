@@ -1,4 +1,6 @@
 import {
+  type TrashItem,
+  type TrashRestoreResult,
   AUTOMATION_SET_FIELDS,
   IMPORT_MAX_CHARS,
   type AutomationAction,
@@ -16,10 +18,12 @@ import {
   WEBHOOK_EVENTS,
   type Webhook,
   type WebhookEvent,
+  type WebhookDelivery,
   type UpdateProjectInput,
 } from '@app/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { ArrowDown, ArrowUp, CircleDot, FileText, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/avatar.tsx';
@@ -27,15 +31,17 @@ import { Field, FormError } from '@/components/form.tsx';
 import { LabelChip, StatusProgress, TYPE_ICONS, TypeIcon } from '@/components/issue-icons.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx';
+import { Dialog } from '@/components/ui/dialog.tsx';
 import { Input, Select } from '@/components/ui/input.tsx';
 import { Label } from '@/components/ui/label.tsx';
 import { Textarea } from '@/components/ui/textarea.tsx';
 import { api, ApiError } from '@/lib/api.ts';
 import { LABEL_COLORS } from '@/lib/label-colors.ts';
-import { usersQuery, webhooksQuery } from '@/lib/queries.ts';
+import { meQuery, usersQuery, webhooksQuery } from '@/lib/queries.ts';
 import { useErrorMessage } from '@/lib/use-error-message.ts';
 import { type ProjectContext, useProject } from './use-project.ts';
 import { useDocumentTitle } from '@/lib/use-document-title.ts';
+import { useFormatters } from '@/lib/format.ts';
 
 function useProjectMutation<T>(project: ProjectContext, request: (input: T) => [string, string, unknown?]) {
   const queryClient = useQueryClient();
@@ -72,7 +78,11 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }) {
       <h2 className="text-lg font-semibold">{t('settings.title')}</h2>
       <GeneralSettings project={project} />
       {project.archived ? (
-        <MemberSettings project={project} />
+        <>
+          <MemberSettings project={project} />
+          <TrashSettings project={project} />
+          <DeleteProjectSettings project={project} />
+        </>
       ) : (
         <>
           <FeatureSettings project={project} />
@@ -84,6 +94,7 @@ export function ProjectSettingsPage({ projectKey }: { projectKey: string }) {
           <AutomationSettings project={project} />
           <WebhookSettings project={project} />
           <ImportSettings project={project} />
+          <TrashSettings project={project} />
         </>
       )}
     </div>
@@ -194,6 +205,203 @@ function GeneralSettings({ project }: { project: ProjectContext }) {
           </Button>
         </div>
       </form>
+    </Section>
+  );
+}
+
+function DeleteProjectSettings({ project }: { project: ProjectContext }) {
+  const { t } = useTranslation('projects');
+  const { t: tc } = useTranslation();
+  const errorMessage = useErrorMessage();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { data: me } = useQuery(meQuery);
+  const [open, setOpen] = useState(false);
+  const [confirmKey, setConfirmKey] = useState('');
+  const key = project.project.key;
+  const remove = useMutation({
+    mutationFn: () => api(`/projects/${key}`, { method: 'DELETE', body: { confirmKey } }),
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: ['project', key] });
+      queryClient.removeQueries({ queryKey: ['views', key] });
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await navigate({ to: '/projects' });
+    },
+  });
+  if (me?.user.workspaceRole !== 'admin') return null;
+
+  return (
+    <Section title={t('settings.dangerZone')}>
+      <p className="text-sm text-muted-foreground">{t('settings.deleteHint')}</p>
+      <div>
+        <Button
+          type="button"
+          variant="destructive"
+          onClick={() => {
+            setConfirmKey('');
+            remove.reset();
+            setOpen(true);
+          }}
+        >
+          {t('settings.deleteButton')}
+        </Button>
+      </div>
+      {open && (
+        <Dialog open onClose={() => setOpen(false)} title={t('settings.deleteTitle', { key })}>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (confirmKey === key) remove.mutate();
+            }}
+          >
+            <p className="text-sm text-muted-foreground">{t('settings.deleteDescription')}</p>
+            <div className="grid gap-2">
+              <Label htmlFor="delete-project-confirm">{t('settings.deleteConfirmLabel', { key })}</Label>
+              <Input
+                id="delete-project-confirm"
+                value={confirmKey}
+                autoComplete="off"
+                onChange={(event) => setConfirmKey(event.target.value)}
+              />
+            </div>
+            <FormError>{errorMessage(remove.error)}</FormError>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                {tc('actions.cancel')}
+              </Button>
+              <Button type="submit" variant="destructive" disabled={confirmKey !== key || remove.isPending}>
+                {t('settings.deleteButton')}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </Section>
+  );
+}
+
+function daysUntil(iso: string) {
+  return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000));
+}
+
+function TrashSettings({ project }: { project: ProjectContext }) {
+  const { t } = useTranslation('projects');
+  const { t: tc } = useTranslation();
+  const errorMessage = useErrorMessage();
+  const fmt = useFormatters();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const key = project.project.key;
+  const [purging, setPurging] = useState<TrashItem | null>(null);
+  const { data } = useQuery({
+    queryKey: ['trash', key],
+    queryFn: () => api<{ items: TrashItem[] }>(`/projects/${key}/trash`),
+  });
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['trash', key] });
+    void queryClient.invalidateQueries({ queryKey: ['project', key] });
+    void queryClient.invalidateQueries({ queryKey: ['view-run', key] });
+    void queryClient.invalidateQueries({ queryKey: ['views', key] });
+  };
+  const restore = useMutation({
+    mutationFn: (item: TrashItem) =>
+      api<TrashRestoreResult>(`/projects/${key}/trash/${item.id}/restore`, { method: 'POST' }),
+    onSuccess: async (result) => {
+      invalidate();
+      if (result.kind === 'issue' && result.issueKey)
+        await navigate({ to: '/issues/$issueKey', params: { issueKey: result.issueKey } });
+      else if (result.kind === 'page' && result.pageId)
+        await navigate({ to: '/p/$key/pages/$pageId', params: { key, pageId: result.pageId } });
+    },
+  });
+  const purge = useMutation({
+    mutationFn: (item: TrashItem) => api(`/projects/${key}/trash/${item.id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setPurging(null);
+      invalidate();
+    },
+  });
+  const items = data?.items ?? [];
+
+  return (
+    <Section title={t('trash.title')}>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('trash.empty')}</p>
+      ) : (
+        <div className="grid gap-2">
+          {items.map((item) => (
+            <div key={item.id} className="flex flex-wrap items-center gap-3 text-sm">
+              {item.kind === 'issue' ? (
+                <CircleDot className="size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <FileText className="size-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="font-medium">{item.label}</span>
+              {item.label !== item.title && <span className="min-w-0 flex-1 truncate">{item.title}</span>}
+              <span className="text-muted-foreground">
+                {t('trash.deletedByAt', {
+                  name: item.deletedBy
+                    ? item.deletedBy.deleted
+                      ? tc('deletedUser')
+                      : item.deletedBy.name
+                    : '—',
+                  date: fmt.dateTime(item.deletedAt),
+                })}
+              </span>
+              <span className="text-muted-foreground">
+                {t('trash.purgesIn', { count: daysUntil(item.purgeAt) })}
+              </span>
+              {project.canWrite && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={restore.isPending}
+                  onClick={() => restore.mutate(item)}
+                >
+                  {t('trash.restore')}
+                </Button>
+              )}
+              {project.canManage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive"
+                  disabled={purge.isPending}
+                  onClick={() => setPurging(item)}
+                >
+                  {t('trash.deletePermanently')}
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <FormError>{errorMessage(restore.error ?? purge.error)}</FormError>
+      {purging && (
+        <Dialog open onClose={() => setPurging(null)} title={t('trash.purgeTitle')}>
+          <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+              {t('trash.purgeConfirm', { label: purging.label })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setPurging(null)}>
+                {tc('actions.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={purge.isPending}
+                onClick={() => purge.mutate(purging)}
+              >
+                {t('trash.deletePermanently')}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </Section>
   );
 }
@@ -1179,6 +1387,15 @@ function WebhookSettings({ project }: { project: ProjectContext }) {
   });
   const toggleEvent = (event: WebhookEvent) =>
     setEvents((prev) => (prev.includes(event) ? prev.filter((e) => e !== event) : [...prev, event]));
+  const eventLabels: Record<WebhookEvent, string> = {
+    'issue.created': t('webhooks.eventIssueCreated'),
+    'issue.updated': t('webhooks.eventIssueUpdated'),
+    'issue.deleted': t('webhooks.eventIssueDeleted'),
+    'project.updated': t('webhooks.eventProjectUpdated'),
+    'comment.created': t('webhooks.eventCommentCreated'),
+    'comment.updated': t('webhooks.eventCommentUpdated'),
+    'comment.deleted': t('webhooks.eventCommentDeleted'),
+  };
   return (
     <Section title={t('webhooks.title')}>
       <p className="text-sm text-muted-foreground">{t('webhooks.secretHint')}</p>
@@ -1203,7 +1420,7 @@ function WebhookSettings({ project }: { project: ProjectContext }) {
           {WEBHOOK_EVENTS.map((event) => (
             <label key={event} className="flex items-center gap-1.5 text-sm">
               <input type="checkbox" checked={events.includes(event)} onChange={() => toggleEvent(event)} />
-              {event}
+              {eventLabels[event]}
             </label>
           ))}
         </div>
@@ -1225,39 +1442,151 @@ function WebhookSettings({ project }: { project: ProjectContext }) {
       ) : (
         <ul className="divide-y">
           {webhooks.map((hook) => (
-            <li key={hook.id} className="flex items-center gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{hook.url}</p>
-                <p className="text-xs text-muted-foreground">
-                  {hook.events.join(', ')} ·{' '}
-                  {hook.lastDeliveryAt
-                    ? `${t('webhooks.lastDelivery')} ${new Date(hook.lastDeliveryAt).toLocaleString()}`
-                    : '—'}
-                  {hook.lastStatus !== null && ` · HTTP ${hook.lastStatus}`}
-                  {hook.lastError && ` · ${hook.lastError}`}
-                </p>
-              </div>
-              <label className="flex items-center gap-1.5 text-xs">
-                <input
-                  type="checkbox"
-                  checked={hook.enabled}
-                  onChange={(e) => update.mutate({ id: hook.id, enabled: e.target.checked })}
-                />
-                {t('webhooks.enabled')}
-              </label>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(hook.id)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </li>
+            <WebhookRow
+              key={hook.id}
+              projectKey={key}
+              hook={hook}
+              update={update}
+              remove={remove}
+              refresh={refresh}
+              eventLabels={eventLabels}
+            />
           ))}
         </ul>
       )}
     </Section>
+  );
+}
+function WebhookRow({
+  projectKey,
+  hook,
+  update,
+  remove,
+  refresh,
+  eventLabels,
+}: {
+  projectKey: string;
+  hook: Webhook;
+  update: ReturnType<typeof useMutation<unknown, Error, { id: string; enabled: boolean }>>;
+  remove: ReturnType<typeof useMutation<unknown, Error, string>>;
+  refresh: () => void;
+  eventLabels: Record<WebhookEvent, string>;
+}) {
+  const { t } = useTranslation('projects');
+  const [expanded, setExpanded] = useState(false);
+  const queryClient = useQueryClient();
+  const test = useMutation({
+    mutationFn: () =>
+      api<WebhookDelivery>(`/projects/${projectKey}/webhooks/${hook.id}/test`, { method: 'POST' }),
+    onSettled: () => {
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: ['webhook-deliveries', hook.id] });
+    },
+  });
+  return (
+    <li className="py-2">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{hook.url}</p>
+          <p className="text-xs text-muted-foreground">
+            {hook.events.map((event) => eventLabels[event]).join(', ')} ·{' '}
+            {hook.lastDeliveryAt
+              ? `${t('webhooks.lastDelivery')} ${new Date(hook.lastDeliveryAt).toLocaleString()}`
+              : '—'}
+            {hook.lastStatus !== null && ` · HTTP ${hook.lastStatus}`}
+            {hook.lastError && ` · ${hook.lastError}`}
+          </p>
+        </div>
+        <label className="flex items-center gap-1.5 text-xs">
+          <input
+            type="checkbox"
+            checked={hook.enabled}
+            onChange={(e) => update.mutate({ id: hook.id, enabled: e.target.checked })}
+          />
+          {t('webhooks.enabled')}
+        </label>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={test.isPending}
+          onClick={() => test.mutate()}
+        >
+          {t('webhooks.sendTest')}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setExpanded(!expanded)}>
+          {t('webhooks.recentDeliveries')}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate(hook.id)}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
+      {expanded && <WebhookDeliveries projectKey={projectKey} hook={hook} />}
+    </li>
+  );
+}
+
+function WebhookDeliveries({ projectKey, hook }: { projectKey: string; hook: Webhook }) {
+  const { t } = useTranslation('projects');
+  const fmt = useFormatters();
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ['webhook-deliveries', hook.id],
+    queryFn: () =>
+      api<{ deliveries: WebhookDelivery[] }>(`/projects/${projectKey}/webhooks/${hook.id}/deliveries`),
+    refetchInterval: 10_000,
+  });
+  const redeliver = useMutation({
+    mutationFn: (deliveryId: string) =>
+      api<WebhookDelivery>(`/projects/${projectKey}/webhooks/${hook.id}/deliveries/${deliveryId}/redeliver`, {
+        method: 'POST',
+      }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['webhook-deliveries', hook.id] }),
+  });
+  const deliveries = data?.deliveries ?? [];
+  if (!deliveries.length)
+    return <p className="py-2 text-xs text-muted-foreground">{t('webhooks.noDeliveries')}</p>;
+  return (
+    <ul className="mt-2 grid gap-1 rounded-md border p-2">
+      {deliveries.map((delivery) => (
+        <li key={delivery.id} className="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={
+              delivery.status === 'success'
+                ? 'rounded bg-green-600/15 px-1.5 py-0.5 text-green-700 dark:text-green-400'
+                : delivery.status === 'failed'
+                  ? 'rounded bg-red-600/15 px-1.5 py-0.5 text-red-700 dark:text-red-400'
+                  : 'rounded bg-amber-600/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400'
+            }
+          >
+            {t(`webhooks.status.${delivery.status}`)}
+          </span>
+          <span className="font-medium">{delivery.event}</span>
+          <span className="text-muted-foreground">
+            {t('webhooks.attempts', { count: delivery.attempts })} ·{' '}
+            {delivery.responseStatus !== null ? `HTTP ${delivery.responseStatus}` : (delivery.error ?? '—')} ·{' '}
+            {fmt.ago(delivery.createdAt)}
+            {delivery.status === 'pending' && delivery.nextAttemptAt
+              ? ` · ${t('webhooks.nextRetry')} ${fmt.ago(delivery.nextAttemptAt)}`
+              : ''}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={redeliver.isPending}
+            onClick={() => redeliver.mutate(delivery.id)}
+          >
+            {t('webhooks.redeliver')}
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }

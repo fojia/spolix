@@ -1,4 +1,5 @@
 import type { SprintSnapshot } from '../db/schema.ts';
+import { addDays, dayKey, dayKeysBetween, startOfDay } from './tz.ts';
 
 type Change<T> = { from: T; to: T };
 
@@ -17,12 +18,9 @@ export type BurndownEvent = {
 
 type IssueState = { inSprint: boolean; estimate: number | null; done: boolean };
 
-const DAY = 24 * 60 * 60 * 1000;
-const dayStart = (date: string) => new Date(`${date}T00:00:00Z`).getTime();
-const toDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /**
- * Remaining work per day (end of day, UTC) for a sprint, replaying activity events over the start snapshot.
+ * Remaining work per calendar day (end of day in the workspace time zone) for a sprint,
+ * replaying activity events over the start snapshot.
  * Unit 'points' sums estimates (unestimated issues count as 0); 'issues' counts open issues.
  */
 export function computeBurndown(input: {
@@ -33,6 +31,8 @@ export function computeBurndown(input: {
   events: BurndownEvent[];
   unit: 'points' | 'issues';
   until: Date;
+  /** IANA time zone for day boundaries (the workspace zone). */
+  timeZone: string;
   /** Issues excluded from the chart (subtasks). */
   ignored?: Set<string>;
 }) {
@@ -68,22 +68,24 @@ export function computeBurndown(input: {
     state.set(e.issueId, s);
   };
 
-  const start = dayStart(input.startDate);
-  const end = dayStart(input.endDate);
+  const tz = input.timeZone;
+  const sprintDays = dayKeysBetween(input.startDate, input.endDate);
   const initial = remaining();
-  const days = Math.max(0, Math.round((end - start) / DAY));
-  const ideal = Array.from({ length: days + 1 }, (_, i) => ({
-    date: toDate(start + i * DAY),
+  const days = Math.max(0, sprintDays.length - 1);
+  const ideal = sprintDays.map((date, i) => ({
+    date,
     remaining: days === 0 ? 0 : Math.round(initial * (1 - i / days) * 100) / 100,
   }));
 
   const events = [...input.events].sort((a, b) => a.at.getTime() - b.at.getTime());
   const actual: { date: string; remaining: number }[] = [];
   let index = 0;
-  const lastDay = Math.min(end, Math.floor(input.until.getTime() / DAY) * DAY);
-  for (let day = start; day <= lastDay; day += DAY) {
-    while (index < events.length && events[index]!.at.getTime() < day + DAY) apply(events[index++]!);
-    actual.push({ date: toDate(day), remaining: remaining() });
+  const todayKey = dayKey(input.until, tz);
+  for (const key of sprintDays) {
+    if (key > todayKey) break;
+    const dayEnd = startOfDay(addDays(key, 1), tz).getTime();
+    while (index < events.length && events[index]!.at.getTime() < dayEnd) apply(events[index++]!);
+    actual.push({ date: key, remaining: remaining() });
   }
   return { ideal, actual };
 }

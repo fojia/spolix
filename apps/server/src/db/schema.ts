@@ -1,6 +1,8 @@
 import {
   AUTOMATION_TRIGGERS,
   type AutomationAction,
+  defaultEmailNotifications,
+  type EmailNotifications,
   CUSTOM_FIELD_TYPES,
   ISSUE_LEVELS,
   LINK_TYPES,
@@ -50,6 +52,7 @@ export const workspace = pgTable('workspace', {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   defaultLocale: text({ enum: SUPPORTED_LOCALES }).notNull(),
+  timeZone: text().notNull().default('UTC'),
   settings: jsonb().notNull().default({}),
   createdAt: createdAt(),
 });
@@ -64,6 +67,8 @@ export const users = pgTable(
     locale: text({ enum: SUPPORTED_LOCALES }).notNull(),
     workspaceRole: text({ enum: WORKSPACE_ROLES }).notNull(),
     isActive: boolean().notNull().default(true),
+    deletedAt: timestamp({ withTimezone: true }),
+    emailNotifications: jsonb().$type<EmailNotifications>().notNull().default(defaultEmailNotifications),
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
@@ -77,6 +82,7 @@ export const sessions = pgTable(
   'sessions',
   {
     id: text().primaryKey(),
+    publicId: uuid().notNull().defaultRandom().unique(),
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -84,6 +90,7 @@ export const sessions = pgTable(
     userAgent: text(),
     ip: text(),
     createdAt: createdAt(),
+    lastSeenAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.userId)],
 );
@@ -104,6 +111,21 @@ export const invitations = pgTable(
     index().on(t.email),
     check('invitations_workspace_role_check', sql`${t.workspaceRole} in ('admin', 'member', 'guest')`),
   ],
+);
+
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
 );
 
 export const projects = pgTable(
@@ -433,9 +455,9 @@ export const attachments = pgTable(
   'attachments',
   {
     id: uuid().primaryKey().defaultRandom(),
-    issueId: uuid()
-      .notNull()
-      .references(() => issues.id, { onDelete: 'cascade' }),
+    issueId: uuid().references(() => issues.id, { onDelete: 'cascade' }),
+    pageId: uuid().references(() => pages.id, { onDelete: 'cascade' }),
+    inline: boolean().notNull().default(false),
     commentId: uuid().references(() => comments.id, { onDelete: 'cascade' }),
     uploaderId: uuid().references(() => users.id, { onDelete: 'set null' }),
     filename: text().notNull(),
@@ -444,7 +466,11 @@ export const attachments = pgTable(
     storageKey: text().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.issueId)],
+  (t) => [
+    index().on(t.issueId),
+    index().on(t.pageId),
+    check('attachments_one_owner', sql`num_nonnulls(${t.issueId}, ${t.pageId}) = 1`),
+  ],
 );
 
 /** Entities referenced from a document or comment body (issue keys, @user mentions, page links). */
@@ -466,6 +492,56 @@ export const documentRefs = pgTable(
   ],
 );
 
+export const trashItems = pgTable(
+  'trash_items',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text({ enum: ['issue', 'page'] }).notNull(),
+    title: text().notNull(),
+    label: text().notNull(),
+    deletedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    deletedAt: createdAt(),
+    snapshot: jsonb().notNull(),
+    storageKeys: jsonb().$type<string[]>().notNull().default([]),
+  },
+  (t) => [
+    index('trash_items_project_deleted_at_idx').on(t.projectId, sql`${t.deletedAt} desc`),
+    check('trash_items_kind_check', sql`${t.kind} in ('issue', 'page')`),
+  ],
+);
+
+export const pageVersions = pgTable(
+  'page_versions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    pageId: uuid()
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    content: jsonb().notNull(),
+    contentHash: text().notNull(),
+    authorId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('page_versions_page_created_at_idx').on(t.pageId, sql`${t.createdAt} desc`)],
+);
+
+export const dueReminders = pgTable(
+  'due_reminders',
+  {
+    issueId: uuid()
+      .notNull()
+      .references(() => issues.id, { onDelete: 'cascade' }),
+    kind: text({ enum: ['soon', 'overdue'] }).notNull(),
+    dueDate: date().notNull(),
+    sentAt: createdAt(),
+  },
+  (t) => [uniqueIndex('due_reminders_unique').on(t.issueId, t.kind, t.dueDate)],
+);
+
 export const notifications = pgTable(
   'notifications',
   {
@@ -474,7 +550,9 @@ export const notifications = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     actorId: uuid().references(() => users.id, { onDelete: 'set null' }),
-    type: text({ enum: ['mention', 'comment', 'assigned', 'issue.updated'] }).notNull(),
+    type: text({
+      enum: ['mention', 'comment', 'assigned', 'issue.updated', 'due.soon', 'due.overdue'],
+    }).notNull(),
     issueId: uuid().references(() => issues.id, { onDelete: 'cascade' }),
     commentId: uuid().references(() => comments.id, { onDelete: 'cascade' }),
     data: jsonb().notNull().default({}),
@@ -514,11 +592,15 @@ export const apiTokens = pgTable(
     name: text().notNull(),
     tokenHash: text().notNull().unique(),
     prefix: text().notNull(),
+    scope: text({ enum: ['read', 'write'] })
+      .notNull()
+      .default('write'),
+    expiresAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     lastUsedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.userId)],
+  (t) => [index().on(t.userId), check('api_tokens_scope_check', sql`${t.scope} in ('read', 'write')`)],
 );
 
 export const webhooks = pgTable(
@@ -541,6 +623,26 @@ export const webhooks = pgTable(
   (t) => [index().on(t.projectId)],
 );
 
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    webhookId: uuid()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    event: text().notNull(),
+    payload: jsonb().notNull(),
+    status: text({ enum: ['pending', 'success', 'failed'] }).notNull(),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    lastAttemptAt: timestamp({ withTimezone: true }),
+    responseStatus: integer(),
+    error: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.webhookId, t.createdAt), index().on(t.nextAttemptAt)],
+);
+
 export type SprintSnapshot = {
   issues: { id: string; estimate: number | null; done: boolean }[];
 };
@@ -559,3 +661,4 @@ export type CommentRow = typeof comments.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
 export type DocumentRefRow = typeof documentRefs.$inferSelect;
+export type TrashItemRow = typeof trashItems.$inferSelect;

@@ -42,7 +42,13 @@
     "fieldOptionsHint": "например: Низкий, Средний, Высокий",
     "automation": "Автоматизация",
     "import": "Импорт",
-    "webhooks": "Вебхуки"
+    "webhooks": "Вебхуки",
+    "dangerZone": "Опасная зона",
+    "deleteHint": "Удаление архивного проекта необратимо.",
+    "deleteButton": "Удалить проект навсегда",
+    "deleteTitle": "Удалить {{key}} навсегда?",
+    "deleteDescription": "Все задачи, страницы, вложения и история будут удалены безвозвратно. Это нельзя отменить — рекомендуем сначала сделать резервную копию.",
+    "deleteConfirmLabel": "Введите {{key}} для подтверждения"
   },
   "features": {
     "sprints": "Спринты",
@@ -131,6 +137,41 @@
     "secretHint": "Секрет показывается один раз — проверяйте X-App-Signature (HMAC-SHA256).",
     "empty": "Вебхуков пока нет",
     "lastDelivery": "Последняя доставка",
-    "enabled": "Включён"
+    "enabled": "Включён",
+    "sendTest": "Отправить тестовое событие",
+    "recentDeliveries": "Последние доставки",
+    "redeliver": "Повторить",
+    "noDeliveries": "Доставок пока нет",
+    "nextRetry": "следующая попытка",
+    "attempts": "{{count}} попытка",
+    "attempts_few": "{{count}} попытки",
+    "attempts_many": "{{count}} попыток",
+    "attempts_other": "{{count}} попытки",
+    "status": {
+      "pending": "Ожидает",
+      "success": "Успешно",
+      "failed": "Ошибка"
+    },
+    "eventIssueCreated": "Задача создана",
+    "eventIssueUpdated": "Задача обновлена",
+    "eventIssueDeleted": "Задача удалена",
+    "eventProjectUpdated": "Проект обновлён",
+    "eventCommentCreated": "Комментарий создан",
+    "eventCommentUpdated": "Комментарий изменён",
+    "eventCommentDeleted": "Комментарий удалён",
+    "attempts_one": "{{count}} попытка"
+  },
+  "trash": {
+    "title": "Корзина",
+    "empty": "Корзина пуста. Удалённые задачи и страницы появятся здесь.",
+    "restore": "Восстановить",
+    "deletePermanently": "Удалить навсегда",
+    "purgeTitle": "Удалить навсегда?",
+    "purgeConfirm": "Удалить {{label}} навсегда? Файлы вложений будут удалены, и это действие нельзя отменить.",
+    "deletedByAt": "Удалил(а) {{name}} {{date}}",
+    "purgesIn_one": "Будет очищено через {{count}} день",
+    "purgesIn_few": "Будет очищено через {{count}} дня",
+    "purgesIn_many": "Будет очищено через {{count}} дней",
+    "purgesIn_other": "Будет очищено через {{count}} дня"
   }
 }

@@ -11,6 +11,7 @@ export function toUserDto(row: UserRow): User {
     locale: row.locale,
     workspaceRole: row.workspaceRole,
     isActive: row.isActive,
+    deleted: row.deletedAt !== null,
     createdAt: row.createdAt.toISOString(),
   };
 }

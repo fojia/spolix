@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { loadConfig, type Config } from './config.ts';
 import { createDb, runMigrations } from './db/client.ts';
-import { attachments, sessions, users } from './db/schema.ts';
+import { attachments, sessions, trashItems, users } from './db/schema.ts';
 import { backupToDirectory } from './lib/backup.ts';
 import { hashPassword } from './lib/crypto.ts';
 import { collectOrphanedObjects } from './lib/storage-gc.ts';
@@ -190,9 +190,10 @@ export async function storageGc(yes: boolean, config: Config) {
   const { db, pool } = createDb(config.DATABASE_URL);
   try {
     const rows = await db.select({ storageKey: attachments.storageKey }).from(attachments);
+    const trashRows = await db.select({ storageKeys: trashItems.storageKeys }).from(trashItems);
     const orphans = await collectOrphanedObjects(
       storage,
-      rows.map((row) => row.storageKey),
+      [...rows.map((row) => row.storageKey), ...trashRows.flatMap((row) => row.storageKeys)],
       yes,
     );
     if (!yes) {

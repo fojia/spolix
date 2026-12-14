@@ -8,19 +8,25 @@ import {
   updateMemberInputSchema,
   updateProjectInputSchema,
 } from '@app/shared';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or } from 'drizzle-orm';
 import { isDeepStrictEqual } from 'node:util';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../db/client.ts';
 import {
+  attachments,
+  documentRefs,
+  documents,
+  issues,
   issueTypes,
   labels,
+  pages,
   projectMembers,
   type ProjectRow,
   projects,
   sprints,
   statuses,
+  trashItems,
   users,
   views,
 } from '../db/schema.ts';
@@ -28,9 +34,11 @@ import { requireAuth } from '../lib/auth.ts';
 import { projectFields, toFieldDto } from '../lib/custom-fields.ts';
 import { toProjectDto, toSprintDto } from '../lib/dto.ts';
 import { AppError } from '../lib/errors.ts';
+import { deleteStoredObjects } from '../lib/storage.ts';
 import {
   accessibleProjectsCondition,
   effectiveRole,
+  lockProject,
   projectPeople,
   requireProject,
 } from '../lib/project-access.ts';
@@ -210,6 +218,85 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
       )
         app.events.revoke({ projectId: project.id });
       return toProjectDto(updated, role);
+    },
+  );
+
+  app.delete(
+    '/projects/:key',
+    {
+      schema: {
+        params: keyParams,
+        body: z.object({ confirmKey: z.string() }),
+      },
+    },
+    async (request, reply) => {
+      const { user } = requireAuth(request);
+      if (!canWorkspace(user.workspaceRole, 'workspace.manage')) throw new AppError('FORBIDDEN');
+      const { project } = await requireProject(request, request.params, 'project.view', {
+        allowArchived: true,
+      });
+      if (!project.archivedAt) throw new AppError('PROJECT_NOT_ARCHIVED');
+      if (request.body.confirmKey !== project.key)
+        throw new AppError('VALIDATION_ERROR', { field: 'confirmKey' });
+
+      const deleted = await app.db.transaction(async (tx) => {
+        await lockProject(tx, project.id);
+        const issueRows = await tx
+          .select({ id: issues.id, documentId: issues.documentId })
+          .from(issues)
+          .where(eq(issues.projectId, project.id));
+        const pageRows = await tx
+          .select({ id: pages.id, documentId: pages.documentId })
+          .from(pages)
+          .where(eq(pages.projectId, project.id));
+        const issueIds = issueRows.map((row) => row.id);
+        const pageIds = pageRows.map((row) => row.id);
+        const documentIds = [...new Set([...issueRows, ...pageRows].map((row) => row.documentId))];
+        const attachmentRows =
+          issueIds.length || pageIds.length
+            ? await tx
+                .select({ storageKey: attachments.storageKey })
+                .from(attachments)
+                .where(
+                  or(
+                    issueIds.length ? inArray(attachments.issueId, issueIds) : undefined,
+                    pageIds.length ? inArray(attachments.pageId, pageIds) : undefined,
+                  ),
+                )
+            : [];
+
+        const trashRows = await tx
+          .select({ storageKeys: trashItems.storageKeys })
+          .from(trashItems)
+          .where(eq(trashItems.projectId, project.id));
+
+        // document_refs.refId is polymorphic and has no database FK. Rows belonging to
+        // other projects' documents/comments must not keep pointing at deleted targets.
+        if (issueIds.length)
+          await tx
+            .delete(documentRefs)
+            .where(and(eq(documentRefs.refType, 'issue'), inArray(documentRefs.refId, issueIds)));
+        if (documentIds.length)
+          await tx
+            .delete(documentRefs)
+            .where(and(eq(documentRefs.refType, 'document'), inArray(documentRefs.refId, documentIds)));
+
+        await tx.delete(projects).where(eq(projects.id, project.id));
+        if (documentIds.length) await tx.delete(documents).where(inArray(documents.id, documentIds));
+        return {
+          storageKeys: [
+            ...attachmentRows.map((row) => row.storageKey),
+            ...trashRows.flatMap((row) => row.storageKeys),
+          ],
+        };
+      });
+
+      await deleteStoredObjects(app.storage, deleted.storageKeys, (key, error) =>
+        request.log.warn({ err: error, key }, 'failed to delete attachment object'),
+      );
+      changed(project.key);
+      app.events.revoke({ projectId: project.id });
+      return reply.status(204).send();
     },
   );
 
