@@ -9,6 +9,15 @@ Before every upgrade, make sure you have a backup you could restore
 ([administration guide](ADMIN.md#backups-and-restore)). Set `BACKUP_BEFORE_MIGRATION=true`
 in `.env` so the app writes a backup automatically before applying pending migrations.
 
+## Compatibility promise
+
+After 0.3.0 we aim to ship releases without breaking changes. Patch releases (`x.y.Z`)
+never contain them. When a breaking change cannot be avoided in a minor release, it is
+announced in advance where possible (deprecated first, removed in a later release), listed
+under **Breaking changes by version** below with the manual steps it needs, and marked in the
+changelog. A change counts as breaking if an existing installation or integration needs any
+action after upgrading — see the definition in [RELEASING.md](RELEASING.md#breaking-changes).
+
 ## Docker compose
 
 ```sh
@@ -51,6 +60,15 @@ Integrations that create API tokens or invite users with an API token must now u
 Email notifications for general issue updates are now off by default for every user. Mentions, comments and
 assignments are still emailed. Users can re-enable general issue-update emails or turn off the other types
 on their profile page.
+
+Deleting an issue or wiki page now moves it to the project trash (restorable for `TRASH_RETENTION_DAYS`, default
+30). Attachment files are deleted only when the trash item is purged, so storage is freed later than before.
+
+The Helm chart refuses `replicaCount` greater than 1 — set it to 1 (or 0 to stop the app) before upgrading. The
+deployment now uses the `Recreate` strategy, so expect a short downtime during upgrades.
+
+Webhook receivers get at most one `issue.updated` per issue per minute for description edits made in the editor;
+field changes are still delivered individually. Payloads keep all previous fields and add full issue/comment data.
 
 ### 0.2.0
 

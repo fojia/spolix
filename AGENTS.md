@@ -4,6 +4,12 @@
   for the user to review and commit. This applies to subagents too — do not instruct them to commit.
   Exception: only when the user explicitly asks for a commit in the current conversation.
 
+- Breaking changes require the user's approval BEFORE implementation. When a task would change behaviour in
+  a way that existing installations or integrations notice (definition in `RELEASING.md` → "Breaking changes":
+  API/OpenAPI, webhooks, env vars/Helm values, data-altering migrations, changed defaults, permissions, CLI),
+  stop, describe the impact and propose a non-breaking alternative (additive/opt-in/deprecation), and wait for
+  an explicit decision. Approved breaking changes get a `**Breaking:**` changelog entry and an UPGRADING.md section.
+
 - Package manager: pnpm (monorepo, Turborepo). Node 22.
 - Dev DB/services: `pnpm db:up` (PostgreSQL on localhost:5432 and SeaweedFS on localhost:8333, user/password `app` for PostgreSQL).
 - Server tests: `TEST_DATABASE_URL=postgres://app:app@localhost:5433/app_test pnpm test` (container `jtn-test-pg`; do not use the production PostgreSQL on port 5432).

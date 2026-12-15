@@ -32,17 +32,17 @@ in [UPGRADING.md](UPGRADING.md).
 
 ### Security
 
-- API tokens can no longer create or revoke tokens, change the password, create password reset links or invite users; these require a signed-in session.
+- **Breaking:** API tokens can no longer create or revoke tokens, change the password, create password reset links or invite users; these require a signed-in session.
 
 ### Changed
 
-- Deleting an issue or page moves it to the trash; attachment files are removed when the trash item is purged.
+- **Breaking:** Deleting an issue or page moves it to the trash; attachment files are removed when the trash item is purged.
 - Search matches word prefixes in issue descriptions.
 
-- Helm chart refuses `replicaCount` greater than 1: Spolix supports a single replica (realtime updates and collaborative editing run in process).
+- **Breaking:** Helm chart refuses `replicaCount` greater than 1: Spolix supports a single replica (realtime updates and collaborative editing run in process).
 - Helm deployment uses the `Recreate` strategy, so upgrades no longer briefly run two pods or hang on a ReadWriteOnce uploads volume.
-- Emails for general issue updates are off by default; mentions, comments and assignments are still emailed.
-- Document autosaves trigger at most one `issue.updated` webhook per issue per minute.
+- **Breaking:** Emails for general issue updates are off by default; mentions, comments and assignments are still emailed.
+- **Breaking:** Document autosaves trigger at most one `issue.updated` webhook per issue per minute.
 
 ## [0.2.0] - 2026-12-08
 

@@ -14,6 +14,12 @@ knowledge in a wiki next to the tasks — on your own server. No SaaS, no teleme
   <img src=".github/screenshots/board-light.png" alt="Spolix board with issues grouped by status" />
 </picture>
 
+## See it in action
+
+A quick tour of the board, sprints and reports, and the wiki with live co-editing.
+
+https://github.com/user-attachments/assets/cfa77d74-38c9-4bc5-b77d-595076a6ebaa
+
 ## Why Spolix
 
 - **Everything in one place.** Tasks, sprint planning and documentation live together and link to
@@ -122,7 +128,9 @@ Repository layout: `apps/server` (Fastify API), `apps/web` (React SPA), `package
 
 Bug reports and pull requests are welcome. Before opening a pull request run
 `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test` and add tests for the behavior you
-change. All user-facing strings go through i18n (English and Russian).
+change. All user-facing strings go through i18n (English and Russian). Changes that would break existing
+installations or integrations need to be discussed in an issue first — see
+[breaking changes](RELEASING.md#breaking-changes).
 
 ## Security
 

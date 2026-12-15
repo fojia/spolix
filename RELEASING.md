@@ -1,7 +1,38 @@
 # Releasing
 
-How maintainers cut a release. Versioning is semver, starting at `0.1.0`; while pre-1.0,
-minor versions may include breaking changes (document them in [UPGRADING.md](UPGRADING.md)).
+How maintainers cut a release. Versioning is semver, starting at `0.1.0`.
+
+## Breaking changes
+
+Releases should not contain breaking changes. A change is **breaking** when an existing
+installation or integration needs any action after upgrading, including:
+
+- **REST API / OpenAPI:** removing or renaming endpoints, fields or query parameters; changing a
+  field's type or meaning; new required inputs; stricter validation of previously accepted input;
+  different status or error codes for the same situation; permission changes that deny
+  previously allowed calls (API tokens included).
+- **Webhooks:** removed or renamed events, removed or changed payload fields, signature/header changes.
+- **Configuration:** renamed or removed environment variables, Helm values or compose profiles;
+  changed defaults that alter behaviour; new required settings.
+- **Data:** migrations that delete or rewrite user data, need manual steps, can't run online on a
+  large database, or make downgrading impossible without a restore.
+- **Behaviour users rely on:** changed defaults (notifications, permissions, retention), removed
+  features, changed CLI commands or flags, raised minimum versions (Node, PostgreSQL, Kubernetes).
+
+Additive changes (new endpoints, optional fields, new events, new opt-in settings) are not breaking.
+
+How to handle them:
+
+1. **Discuss before implementing.** Any proposed breaking change is raised in an issue (or with the
+   maintainer before work starts) together with a non-breaking alternative — additive field, opt-in
+   setting, new endpoint/event next to the old one, or a deprecation period. Implementation starts
+   only after the breaking variant is explicitly approved.
+2. **Prefer deprecation.** Keep the old behaviour working for at least one minor release, mark it
+   under `### Deprecated` in the changelog (and in the API docs / logs where possible), and remove
+   it in a later release.
+3. **Document what ships.** Every approved breaking change gets a changelog entry starting with
+   `**Breaking:**` and a section with upgrade steps under the version in
+   [UPGRADING.md](UPGRADING.md#breaking-changes-by-version). Patch releases never contain them.
 
 ## Release checklist
 
