@@ -1,0 +1,29 @@
+.github/pull_request_template.md
+  s_95edb1b2538d8e::t_9360396be19911 1-17
+AGENTS.md
+  s_95edb1b2538d8e::t_d30e79b67b553e 7-12
+CHANGELOG.md
+  s_95edb1b2538d8e::t_f8d6f5b67a3c89 35,39,42,44-45
+README.md
+  s_95edb1b2538d8e::t_b1a1cd8f7e928a 17-22,131-133
+RELEASING.md
+  s_95edb1b2538d8e::t_8af8b0262867cb 3-35
+UPGRADING.md
+  s_95edb1b2538d8e::t_8f5bbe094e6273 12-20,64-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b34a0769552221d3171a9a2a822e9844b35b86ba",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
