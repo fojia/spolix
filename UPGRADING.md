@@ -53,7 +53,7 @@ strategy), so there is a short downtime while the pod restarts.
 
 ## Breaking changes by version
 
-### Unreleased
+### 0.3.0
 
 Integrations that create API tokens or invite users with an API token must now use a signed-in session for those operations.
 
