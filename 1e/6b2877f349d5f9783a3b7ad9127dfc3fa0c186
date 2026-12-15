@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_95edb1b2538d8e::t_38806519b0f7cf 13-14,103-104
+UPGRADING.md
+  s_95edb1b2538d8e::t_6c8f41e0a7ee5d 56
+deploy/helm/spolix/Chart.yaml
+  s_95edb1b2538d8e::t_4c4c159a3a7eb8 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e6b2877f349d5f9783a3b7ad9127dfc3fa0c186",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
