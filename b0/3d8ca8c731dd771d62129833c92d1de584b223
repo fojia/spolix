@@ -1,0 +1,61 @@
+CHANGELOG.md
+  s_95edb1b2538d8e::t_861fc4b92ad302 13-19
+README.md
+  s_95edb1b2538d8e::t_c68eac05e71c86 46-48
+apps/server/package.json
+  s_95edb1b2538d8e::t_6702fe2247e360 16,29-30
+apps/server/src/app.ts
+  s_95edb1b2538d8e::t_46707a96ba6cfb 55,210
+apps/server/src/lib/auth.ts
+  s_95edb1b2538d8e::t_5c210b8b30ee47 44-46
+apps/server/src/lib/markdown.ts
+  s_95edb1b2538d8e::t_1466c5a7d06c76 1-260
+apps/server/src/modules/mcp.ts
+  s_95edb1b2538d8e::t_7a6bf4ec11f464 1-418
+apps/server/src/modules/pages.ts
+  s_95edb1b2538d8e::t_3e58feac32786a 1,34,357-372,379-380,384
+apps/server/test/markdown.test.ts
+  s_95edb1b2538d8e::t_a19c64afd87c19 1-210
+apps/server/test/mcp.test.ts
+  s_95edb1b2538d8e::t_bd0d7023c5c5bb 1-160
+apps/web/package.json
+  s_95edb1b2538d8e::t_5ea49502611905 14
+apps/web/src/features/editor/markdown.ts
+  s_95edb1b2538d8e::t_738c8cc73e8018 1
+apps/web/src/features/editor/mention.tsx
+  s_95edb1b2538d8e::t_f0f628a6530340 1,21
+apps/web/src/features/issues/create-issue.tsx
+  s_95edb1b2538d8e::t_b1c844033f078c 14,81-82,85,105-106,170-191,195
+apps/web/src/features/issues/issue-details.tsx
+  s_95edb1b2538d8e::t_ea43562e5ff37e 5,85,233-245
+apps/web/src/lib/api.ts
+  s_95edb1b2538d8e::t_d77f91df362c81 14-21,34-37
+packages/editor-core/src/index.ts
+  s_95edb1b2538d8e::t_a3e10ca3195f3e 1-4
+packages/editor-core/src/markdown.ts
+  s_95edb1b2538d8e::t_8332653d304100 1-102
+packages/i18n/src/locales/en/issues.json
+  s_95edb1b2538d8e::t_1037b10330e5e2 146-164
+packages/i18n/src/locales/ru/issues.json
+  s_95edb1b2538d8e::t_316e44130b58c0 146-164
+packages/shared/src/domain.ts
+  s_95edb1b2538d8e::t_3260a2f7db5092 221-233
+pnpm-lock.yaml
+  s_95edb1b2538d8e::t_ac3f14aeb495d5 47-49,86-91,192-194,332-355,1136-1141,1197-1210,1308-1311,2682-2685,4409-4412,4462-4477,4542-4543,5844-5845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b03d8ca8c731dd771d62129833c92d1de584b223",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
