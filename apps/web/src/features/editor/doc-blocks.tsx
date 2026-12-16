@@ -1,4 +1,5 @@
-import { Node, type Extensions } from '@tiptap/core';
+import { taskRefNode, viewEmbedNode } from '@app/editor-core';
+import type { Extensions } from '@tiptap/core';
 import { ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -7,7 +8,6 @@ import { createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { issueQuery, viewResultQuery, viewsQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
-import { markdownContext } from './markdown-context.ts';
 
 /** Project key for the document being edited; enables view embeds and task refs. */
 export const DocBlocksContext = createContext<string | null>(null);
@@ -136,44 +136,12 @@ function TaskRefView({ node, selected }: NodeViewProps) {
 
 /** Block nodes that can live inside documents: embedded views and task references. */
 export const docBlockExtensions: Extensions = [
-  Node.create({
-    name: 'viewEmbed',
-    group: 'block',
-    atom: true,
-    addAttributes() {
-      return { viewId: { default: null } };
-    },
-    renderMarkdown() {
-      return '*Embedded view*';
-    },
-    parseHTML() {
-      return [{ tag: 'div[data-view-embed]' }];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return ['div', { ...HTMLAttributes, 'data-view-embed': '' }];
-    },
+  viewEmbedNode.extend({
     addNodeView() {
       return ReactNodeViewRenderer(ViewEmbedView);
     },
   }),
-  Node.create({
-    name: 'taskRef',
-    group: 'block',
-    atom: true,
-    addAttributes() {
-      return { issueKey: { default: null } };
-    },
-    renderMarkdown(node: { attrs?: { issueKey?: string } }) {
-      const key = node.attrs?.issueKey;
-      if (!key) return '';
-      return `[${key}](${markdownContext.origin}/issues/${key})`;
-    },
-    parseHTML() {
-      return [{ tag: 'div[data-task-ref]' }];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return ['div', { ...HTMLAttributes, 'data-task-ref': '' }];
-    },
+  taskRefNode.extend({
     addNodeView() {
       return ReactNodeViewRenderer(TaskRefView);
     },

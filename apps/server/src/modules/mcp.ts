@@ -1,0 +1,418 @@
+import { toNodeHandler } from '@modelcontextprotocol/node';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { parseMarkdown } from '@app/editor-core';
+import type { DocumentContent } from '@app/shared';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import type { AuthContext } from '../lib/auth.ts';
+
+/**
+ * MCP endpoint exposing issues and wiki pages to AI agents. Tools are thin wrappers
+ * over the REST API (via in-process injection), so permissions, notifications and
+ * activity records behave exactly as if the user acted through the API directly.
+ * Read-scoped tokens only see read tools.
+ */
+
+type Content = { content: { type: 'text'; text: string }[]; isError?: boolean };
+const text = (value: string): Content => ({ content: [{ type: 'text', text: value }] });
+const failure = (value: string): Content => ({ content: [{ type: 'text', text: value }], isError: true });
+
+export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
+  const injectAs = async (
+    auth: AuthContext,
+    headers: Record<string, string>,
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    payload?: unknown,
+  ) => {
+    const response = await app.inject({
+      method,
+      url: `/api/v1${path}`,
+      headers,
+      ...(payload !== undefined && { payload: payload as object }),
+    });
+    const body = response.body;
+    if (response.statusCode >= 300) {
+      let message = `${method} ${path} → ${response.statusCode}`;
+      try {
+        const parsed = JSON.parse(body) as { error?: { code?: string; message?: string } };
+        message = parsed.error?.message ?? parsed.error?.code ?? message;
+      } catch {
+        if (body) message = `${message}: ${body.slice(0, 300)}`;
+      }
+      throw new Error(message);
+    }
+    return body;
+  };
+
+  const json = async <T = unknown>(
+    auth: AuthContext,
+    headers: Record<string, string>,
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    payload?: unknown,
+  ): Promise<T> => {
+    const body = await injectAs(auth, headers, method, path, payload);
+    return (body ? JSON.parse(body) : undefined) as T;
+  };
+
+  const projectDetails = (auth: AuthContext, headers: Record<string, string>, key: string) =>
+    json<ProjectDetails>(auth, headers, 'GET', `/projects/${encodeURIComponent(key)}`);
+
+  type ProjectDetails = {
+    statuses: { id: string; name: string; category: string }[];
+    issueTypes: { id: string; name: string; level: string }[];
+    people: { id: string; name: string; email: string; isActive: boolean }[];
+    sprints: { id: string; name: string; state: string; goal: string | null }[];
+  };
+
+  const resolvePerson = async (details: ProjectDetails, emailOrName: string) => {
+    const q = emailOrName.toLowerCase();
+    const person = details.people.find((p) => p.email.toLowerCase() === q || p.name.toLowerCase() === q);
+    if (!person) throw new Error(`No person "${emailOrName}" in this project`);
+    return person.id;
+  };
+
+  const serverFactory = (auth: AuthContext, headers: Record<string, string>) => () => {
+    const server = new McpServer({ name: 'spolix', version: app.config.APP_VERSION });
+    const readOnly = auth.via === 'token' && auth.tokenScope === 'read';
+    const projectKey = z.string().describe('Project key, e.g. NIM');
+
+    server.registerTool(
+      'search_issues',
+      {
+        description: 'Full-text search over issues (and pages) the user can access',
+        inputSchema: z.object({
+          query: z.string().describe('Search text; matches titles, keys and description words by prefix'),
+        }),
+      },
+      async ({ query }) => {
+        try {
+          const result = await json(auth, headers, 'GET', `/search?q=${encodeURIComponent(query)}`);
+          return text(JSON.stringify(result, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'get_issue',
+      {
+        description:
+          'Full issue snapshot as Markdown: properties, description, subtasks, links and comments. Read this before working on an issue.',
+        inputSchema: z.object({ key: z.string().describe('Issue key, e.g. NIM-42') }),
+      },
+      async ({ key }) => {
+        try {
+          return text(await injectAs(auth, headers, 'GET', `/issues/${encodeURIComponent(key)}/markdown`));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'my_issues',
+      {
+        description: 'Issues assigned to or reported by the current user across projects',
+        inputSchema: z.object({
+          scope: z.enum(['assigned', 'reported', 'watching']).default('assigned'),
+        }),
+      },
+      async ({ scope }) => {
+        try {
+          const result = await json(auth, headers, 'GET', `/my/issues?scope=${scope}`);
+          return text(JSON.stringify(result, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'list_sprints',
+      {
+        description: 'Sprints of a project with their state',
+        inputSchema: z.object({ projectKey }),
+      },
+      async ({ projectKey: key }) => {
+        try {
+          const details = await projectDetails(auth, headers, key);
+          return text(JSON.stringify(details.sprints, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'get_page',
+      {
+        description: 'Wiki page as Markdown (title as H1 followed by the content)',
+        inputSchema: z.object({ pageId: z.string().uuid() }),
+      },
+      async ({ pageId }) => {
+        try {
+          return text(await injectAs(auth, headers, 'GET', `/pages/${pageId}/markdown`));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    if (readOnly) return server;
+
+    server.registerTool(
+      'create_issue',
+      {
+        description: 'Create an issue. Returns the created issue JSON including its key.',
+        inputSchema: z.object({
+          projectKey,
+          title: z.string(),
+          type: z
+            .string()
+            .optional()
+            .describe('Issue type name or level (epic/standard/subtask); default standard'),
+          priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
+          assignee: z.string().optional().describe('Assignee email or exact display name'),
+          estimate: z.number().int().optional(),
+          dueDate: z.string().optional().describe('YYYY-MM-DD'),
+          sprintId: z.string().optional(),
+          parentKey: z.string().optional().describe('Parent issue key for subtasks/stories'),
+          descriptionMarkdown: z.string().optional().describe('Issue description in Markdown'),
+        }),
+      },
+      async (input) => {
+        try {
+          const details = await projectDetails(auth, headers, input.projectKey);
+          let typeId: string | undefined;
+          if (input.type) {
+            const q = input.type.toLowerCase();
+            typeId = details.issueTypes.find((t) => t.name.toLowerCase() === q || t.level === q)?.id;
+            if (!typeId) throw new Error(`No issue type "${input.type}" in project ${input.projectKey}`);
+          }
+          let parentId: string | undefined;
+          if (input.parentKey) {
+            const parent = await json<{ issue: { id: string } }>(
+              auth,
+              headers,
+              'GET',
+              `/issues/${encodeURIComponent(input.parentKey)}`,
+            );
+            parentId = parent.issue.id;
+          }
+          const created = await json(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(input.projectKey)}/issues`,
+            {
+              title: input.title,
+              ...(typeId && { typeId }),
+              ...(input.priority && { priority: input.priority }),
+              ...(input.assignee && { assigneeId: await resolvePerson(details, input.assignee) }),
+              ...(input.estimate != null && { estimate: input.estimate }),
+              ...(input.dueDate && { dueDate: input.dueDate }),
+              ...(input.sprintId && { sprintId: input.sprintId }),
+              ...(parentId && { parentId }),
+              ...(input.descriptionMarkdown && {
+                content: parseMarkdown(input.descriptionMarkdown) as DocumentContent,
+              }),
+            },
+          );
+          return text(JSON.stringify(created, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'update_issue',
+      {
+        description: 'Update issue fields. Status and type are given by name; assignee by email or name.',
+        inputSchema: z.object({
+          key: z.string(),
+          title: z.string().optional(),
+          status: z.string().optional().describe('Status name, e.g. "In Progress" or "Done"'),
+          priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
+          assignee: z.string().optional().describe('Assignee email or exact display name'),
+          estimate: z.number().int().nullable().optional(),
+          dueDate: z.string().nullable().optional().describe('YYYY-MM-DD or null to clear'),
+          sprintId: z.string().nullable().optional(),
+        }),
+      },
+      async (input) => {
+        try {
+          const project = input.key.split('-')[0]!;
+          const details = await projectDetails(auth, headers, project);
+          let statusId: string | undefined;
+          if (input.status) {
+            const q = input.status.toLowerCase();
+            statusId = details.statuses.find((s) => s.name.toLowerCase() === q)?.id;
+            if (!statusId) {
+              const names = details.statuses.map((s) => s.name).join(', ');
+              throw new Error(`No status "${input.status}" in project ${project}. Available: ${names}`);
+            }
+          }
+          const updated = await json(auth, headers, 'PATCH', `/issues/${encodeURIComponent(input.key)}`, {
+            ...(input.title && { title: input.title }),
+            ...(statusId && { statusId }),
+            ...(input.priority && { priority: input.priority }),
+            ...(input.assignee && { assigneeId: await resolvePerson(details, input.assignee) }),
+            ...(input.estimate !== undefined && { estimate: input.estimate }),
+            ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
+            ...(input.sprintId !== undefined && { sprintId: input.sprintId }),
+          });
+          return text(JSON.stringify(updated, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'set_issue_description',
+      {
+        description: 'Replace the issue description with new Markdown content',
+        inputSchema: z.object({ key: z.string(), markdown: z.string() }),
+      },
+      async ({ key, markdown }) => {
+        try {
+          const details = await json<{ document: { version: number } }>(
+            auth,
+            headers,
+            'GET',
+            `/issues/${encodeURIComponent(key)}`,
+          );
+          const version = details.document.version;
+          await json(auth, headers, 'PUT', `/issues/${encodeURIComponent(key)}/document`, {
+            markdown,
+            version,
+          });
+          return text(`Description of ${key} updated.`);
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'add_comment',
+      {
+        description:
+          'Add a comment to an issue. Use it to report progress, results and links to pull requests.',
+        inputSchema: z.object({
+          key: z.string(),
+          markdown: z.string().describe('Comment body in Markdown'),
+          internal: z.boolean().optional().describe('Internal comments are hidden from guests'),
+        }),
+      },
+      async ({ key, markdown, internal }) => {
+        try {
+          const created = await json(auth, headers, 'POST', `/issues/${encodeURIComponent(key)}/comments`, {
+            body: parseMarkdown(markdown) as DocumentContent,
+            ...(internal !== undefined && { internal }),
+          });
+          return text(JSON.stringify(created, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'create_page',
+      {
+        description: 'Create a wiki page with optional Markdown content',
+        inputSchema: z.object({
+          projectKey,
+          title: z.string(),
+          parentId: z.string().uuid().optional().describe('Parent page id for nesting'),
+          markdown: z.string().optional(),
+        }),
+      },
+      async ({ projectKey: key, title, parentId, markdown }) => {
+        try {
+          const page = await json<{ id: string }>(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(key)}/pages`,
+            {
+              title,
+              ...(parentId && { parentId }),
+            },
+          );
+          if (markdown) {
+            const details = await json<{ document: { version: number } }>(
+              auth,
+              headers,
+              'GET',
+              `/pages/${page.id}`,
+            );
+            const version = details.document.version;
+            await json(auth, headers, 'PUT', `/pages/${page.id}/document`, { markdown, version });
+          }
+          return text(JSON.stringify(page, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'update_page',
+      {
+        description: 'Replace wiki page content with new Markdown, optionally renaming it',
+        inputSchema: z.object({
+          pageId: z.string().uuid(),
+          markdown: z.string(),
+          title: z.string().optional(),
+        }),
+      },
+      async ({ pageId, markdown, title }) => {
+        try {
+          if (title) await json(auth, headers, 'PATCH', `/pages/${pageId}`, { title });
+          const details = await json<{ document: { version: number } }>(
+            auth,
+            headers,
+            'GET',
+            `/pages/${pageId}`,
+          );
+          const version = details.document.version;
+          await json(auth, headers, 'PUT', `/pages/${pageId}/document`, { markdown, version });
+          return text(`Page ${pageId} updated.`);
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    return server;
+  };
+
+  const handler = createMcpHandler((ctx) => {
+    const auth = (
+      ctx as { authInfo?: { extra?: { spolixAuth?: AuthContext; spolixHeaders?: Record<string, string> } } }
+    ).authInfo?.extra;
+    if (!auth?.spolixAuth || !auth.spolixHeaders) throw new Error('UNAUTHORIZED');
+    return serverFactory(auth.spolixAuth, auth.spolixHeaders)();
+  });
+  const node = toNodeHandler(handler);
+  app.addHook('onClose', async () => {
+    await handler.close();
+  });
+
+  app.all('/mcp', async (request, reply) => {
+    if (!request.auth) return reply.status(401).send({ error: { code: 'UNAUTHORIZED' } });
+    const forwardHeaders: Record<string, string> = {};
+    if (request.headers.authorization) forwardHeaders.authorization = request.headers.authorization;
+    if (request.headers.cookie) forwardHeaders.cookie = request.headers.cookie;
+    (request.raw as { auth?: unknown }).auth = {
+      extra: { spolixAuth: request.auth, spolixHeaders: forwardHeaders },
+    };
+    return node(request.raw, reply.raw, request.body);
+  });
+};

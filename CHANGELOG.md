@@ -10,6 +10,13 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+### Added
+
+- MCP server at `POST /api/v1/mcp`: AI agents (Claude Code, Cursor, Devin and other MCP clients) can search, read, create and update issues and wiki pages with a user's API token. Tool list follows the token scope — read-only tokens get read tools only.
+- Markdown API: `GET /api/v1/issues/:key/markdown` (full AI-friendly snapshot with properties, links, subtasks and comments), `GET /api/v1/pages/:id/markdown`, and both document endpoints now accept `markdown` instead of ProseMirror JSON.
+- “Copy for AI” button on issues copies the same Markdown snapshot to the clipboard.
+- Issue description templates (bug report, feature) in the create-issue dialog.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

@@ -1,5 +1,6 @@
 import type { SearchResult } from '@app/shared';
-import { Extension, Node } from '@tiptap/core';
+import { pageRefNode as pageRefNodeBase } from '@app/editor-core';
+import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { NodeViewWrapper, ReactNodeViewRenderer, ReactRenderer, type NodeViewProps } from '@tiptap/react';
 import { Suggestion, type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
@@ -8,7 +9,6 @@ import { FileText } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api.ts';
-import { markdownContext } from './markdown-context.ts';
 import { pageSummaryQuery } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -54,36 +54,7 @@ function PageRefView({ node, selected }: NodeViewProps) {
   );
 }
 
-export const pageRefNode = Node.create({
-  name: 'pageRef',
-  group: 'inline',
-  inline: true,
-  atom: true,
-  addAttributes() {
-    return { pageId: { default: null } };
-  },
-  parseHTML() {
-    return [
-      {
-        tag: 'a[data-page-ref]',
-        getAttrs: (el) => ({ pageId: el.getAttribute('data-page-ref') }),
-      },
-    ];
-  },
-  renderMarkdown(node: { attrs?: { pageId?: string } }) {
-    const pageId = node.attrs?.pageId;
-    if (!pageId) return '';
-    const title = markdownContext.resolvePageTitle(pageId) ?? 'page';
-    return `[${title}](${markdownContext.origin}/wiki/${pageId})`;
-  },
-
-  renderHTML({ node }) {
-    return [
-      'a',
-      { href: `/wiki/${node.attrs.pageId}`, 'data-page-ref': node.attrs.pageId, class: 'page-ref' },
-      String(node.attrs.pageId),
-    ];
-  },
+export const pageRefNode = pageRefNodeBase.extend({
   addNodeView() {
     return ReactNodeViewRenderer(PageRefView);
   },

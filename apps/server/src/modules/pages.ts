@@ -1,3 +1,4 @@
+import { parseMarkdown } from '@app/editor-core';
 import {
   type DocumentContent,
   documentSchema,
@@ -30,6 +31,7 @@ import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
 import { parseDocContent } from '../lib/doc-schema.ts';
 import { documentDerived, EMPTY_DOC } from '../lib/documents.ts';
 import { AppError } from '../lib/errors.ts';
+import { serializeDocumentMarkdown } from '../lib/markdown.ts';
 import { backlinksOfDocument } from '../lib/notify.ts';
 import { accessibleProjectsCondition, lockProject, requireProject } from '../lib/project-access.ts';
 import { recordPageVersion } from '../lib/page-versions.ts';
@@ -352,17 +354,34 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
     return reply.status(204).send();
   });
 
+  /** The page as Markdown: title as H1 followed by the content. */
+  app.get('/pages/:pageId/markdown', { schema: { params: pageParams } }, async (request, reply) => {
+    const page = await loadPage(request, request.params.pageId);
+    await requireProject(request, { id: page.projectId }, 'project.view');
+    const [doc] = await app.db
+      .select({ content: documents.content })
+      .from(documents)
+      .where(eq(documents.id, page.documentId))
+      .limit(1);
+    const body = (
+      await serializeDocumentMarkdown(app.db, doc!.content as DocumentContent, app.config.APP_URL)
+    ).trim();
+    const markdown = `# ${page.title}\n\n${body ? `${body}\n` : ''}`;
+    return reply.type('text/markdown; charset=utf-8').send(markdown);
+  });
+
   app.put(
     '/pages/:pageId/document',
     { schema: { params: pageParams, body: saveDocumentInputSchema, response: { 200: documentSchema } } },
     async (request) => {
       const page = await loadPage(request, request.params.pageId);
       await requireProject(request, { id: page.projectId }, 'issues.write');
-      const { content, version } = request.body;
+      const { content, markdown, version } = request.body;
+      const resolved = content ?? (parseMarkdown(markdown!) as DocumentContent);
       const row = await replaceDocumentContent(
         app,
         await collabContext(app, request.auth!, page.documentId),
-        content,
+        resolved,
         version,
       );
       return {

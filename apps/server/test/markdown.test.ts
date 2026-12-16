@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import { createProject, setupTeam, useTestApp } from './helpers.ts';
+
+const { app } = await useTestApp();
+
+const ORIGIN = 'http://localhost:8080';
+
+describe('markdown endpoints', () => {
+  it('exports an issue snapshot with properties, description, relations and comments', async () => {
+    const { admin, member, guest } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    await admin.ok('POST', '/projects/WEB/members', { userId: guest.id, role: 'member' });
+    const issue = await admin.ok('POST', '/projects/WEB/issues', {
+      title: 'Sample issue',
+      priority: 'high',
+      assigneeId: member.id,
+    });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Context' }] },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Users ' },
+              { type: 'text', text: 'loop back', marks: [{ type: 'bold' }] },
+              { type: 'text', text: ' to login.' },
+            ],
+          },
+        ],
+      },
+    });
+    await admin.ok('POST', `/issues/${issue.key}/comments`, {
+      body: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Reproduced on production.' }] }],
+      },
+    });
+    await admin.ok('POST', `/issues/${issue.key}/comments`, {
+      internal: true,
+      body: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Internal note.' }] }],
+      },
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/markdown');
+    const markdown = response.body;
+    expect(markdown).toContain(`# ${issue.key} — Sample issue`);
+    expect(markdown).toContain(`- URL: ${ORIGIN}/issues/${issue.key}`);
+    expect(markdown).toContain('- Priority: High');
+    expect(markdown).toContain('- Assignee: member@example.com');
+    expect(markdown).toContain('## Description');
+    expect(markdown).toContain('## Context');
+    expect(markdown).toContain('Users **loop back** to login.');
+    expect(markdown).toContain('## Comments');
+    expect(markdown).toContain('Reproduced on production.');
+    expect(markdown).toContain('(internal)');
+
+    // Guests do not see internal comments in the export.
+    const guestResponse = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: guest.cookie },
+    });
+    expect(guestResponse.statusCode).toBe(200);
+    expect(guestResponse.body).not.toContain('Internal note.');
+    expect(guestResponse.body).toContain('Reproduced on production.');
+  });
+
+  it('writes an issue document from markdown', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Sample issue' });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+
+    const saved = await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      markdown: '## Steps\n\n- one\n- two\n\n```sql\nselect 1;\n```\n',
+    });
+    expect(saved.version).toBe(details.document.version + 1);
+
+    const after = await admin.ok('GET', `/issues/${issue.key}`);
+    const json = JSON.stringify(after.document.content);
+    expect(json).toContain('Steps');
+    expect(json).toContain('bulletList');
+    expect(json).toContain('codeBlock');
+
+    // Round trip: the export contains the same structure as markdown.
+    const exported = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(exported.body).toContain('## Steps');
+    expect(exported.body).toContain('- one');
+    expect(exported.body).toContain('select 1;');
+
+    // Exactly one of content/markdown is required.
+    expect(
+      (await admin.call('PUT', `/issues/${issue.key}/document`, { version: saved.version })).status,
+    ).toBe(400);
+    expect(
+      (
+        await admin.call('PUT', `/issues/${issue.key}/document`, {
+          version: saved.version,
+          markdown: 'x',
+          content: { type: 'doc', content: [] },
+        })
+      ).status,
+    ).toBe(400);
+
+    // Version conflicts still apply to markdown writes.
+    expect(
+      (await admin.call('PUT', `/issues/${issue.key}/document`, { version: 1, markdown: 'stale' })).status,
+    ).toBe(409);
+  });
+
+  it('exports and imports wiki pages as markdown', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Runbook' });
+    const details = await admin.ok('GET', `/pages/${page.id}`);
+
+    await admin.ok('PUT', `/pages/${page.id}/document`, {
+      version: details.document.version,
+      markdown: 'Restart the **api** service first.\n\n1. stop\n2. start\n',
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pages/${page.id}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/markdown');
+    expect(response.body).toBe('# Runbook\n\nRestart the **api** service first.\n\n1. stop\n2. start\n');
+  });
+
+  it('resolves page reference titles in exports', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const target = await admin.ok('POST', '/projects/WEB/pages', { title: 'Architecture' });
+    const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Index' });
+    const details = await admin.ok('GET', `/pages/${page.id}`);
+    await admin.ok('PUT', `/pages/${page.id}/document`, {
+      version: details.document.version,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'pageRef', attrs: { pageId: target.id } },
+              { type: 'text', text: ' details' },
+            ],
+          },
+        ],
+      },
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pages/${page.id}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(response.body).toContain(`[Architecture](${ORIGIN}/wiki/${target.id})`);
+  });
+
+  it('renders attachment images and strips remote images on import', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Sample issue' });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    const attachmentId = '123e4567-e89b-42d3-a456-426614174000';
+    await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      content: {
+        type: 'doc',
+        content: [{ type: 'image', attrs: { attachmentId, alt: 'diagram' } }],
+      },
+    });
+
+    const exported = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(exported.body).toContain(`![diagram](${ORIGIN}/api/v1/attachments/${attachmentId})`);
+
+    // Remote images in imported markdown become plain links, never image nodes.
+    const version = exported ? (await admin.ok('GET', `/issues/${issue.key}`)).document.version : 0;
+    const saved = await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version,
+      markdown: '![remote](https://evil.example.com/x.png)',
+    });
+    const json = JSON.stringify(saved.content);
+    expect(json).not.toContain('"image"');
+    expect(json).toContain('https://evil.example.com/x.png');
+  });
+});

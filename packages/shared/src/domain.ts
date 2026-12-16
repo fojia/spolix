@@ -218,10 +218,19 @@ export const documentSchema = z.object({
   updatedAt: z.string(),
 });
 
-export const saveDocumentInputSchema = z.object({
-  content: documentContentSchema,
-  version: z.number().int(),
-});
+export const saveDocumentInputSchema = z
+  .object({
+    content: documentContentSchema.optional(),
+    /** Markdown source of the document, alternative to `content`; converted server-side. */
+    markdown: z.string().max(1_000_000).optional(),
+    version: z.number().int(),
+  })
+  .check((ctx) => {
+    const { content, markdown } = ctx.value;
+    if ((content == null) === (markdown == null)) {
+      ctx.issues.push({ code: 'custom', message: 'exactly one of content or markdown', input: ctx.value });
+    }
+  });
 
 // ---------- Wiki pages ----------
 

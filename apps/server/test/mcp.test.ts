@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { createProject, setupTeam, useTestApp } from './helpers.ts';
+
+const { app } = await useTestApp();
+
+/** Parses the single SSE message of an MCP response into its JSON-RPC payload. */
+function sse(body: string) {
+  const data = body
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trim())
+    .join('');
+  return JSON.parse(data) as { result?: unknown; error?: { code: number; message: string } };
+}
+
+function rpc(cookie: string) {
+  let id = 0;
+  return async (method: string, params: object, headers: Record<string, string> = {}) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: {
+        cookie,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...headers,
+      },
+      payload: { jsonrpc: '2.0', id: ++id, method, params },
+    });
+    return { status: response.statusCode, body: sse(response.body) };
+  };
+}
+
+const tool = (name: string, args: object) => ['tools/call', { name, arguments: args }] as const;
+
+describe('MCP endpoint', () => {
+  it('serves the issue workflow over JSON-RPC', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+
+    const init = await call('initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '0' },
+    });
+    expect(init.status).toBe(200);
+
+    const list = await call('tools/list', {});
+    const names = (list.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    for (const expected of [
+      'search_issues',
+      'get_issue',
+      'my_issues',
+      'list_sprints',
+      'get_page',
+      'create_issue',
+      'update_issue',
+      'set_issue_description',
+      'add_comment',
+      'create_page',
+      'update_page',
+    ])
+      expect(names).toContain(expected);
+
+    const created = await call(
+      ...tool('create_issue', {
+        projectKey: 'WEB',
+        title: 'MCP test issue',
+        priority: 'high',
+        assignee: 'member@example.com',
+        descriptionMarkdown: '## Goal\n\nShip **it**',
+      }),
+    );
+    const createdText = (created.body.result as { content: { text: string }[] }).content[0]!.text;
+    const issue = JSON.parse(createdText) as { key: string; priority: string; assigneeId: string };
+    expect(issue.key).toBe('WEB-1');
+    expect(issue.priority).toBe('high');
+    expect(issue.assigneeId).toBe(member.id);
+
+    const got = await call(...tool('get_issue', { key: 'WEB-1' }));
+    const markdown = (got.body.result as { content: { text: string }[] }).content[0]!.text;
+    expect(markdown).toContain('# WEB-1 — MCP test issue');
+    expect(markdown).toContain('- Priority: High');
+    expect(markdown).toContain('## Goal');
+    expect(markdown).toContain('Ship **it**');
+
+    const updated = await call(...tool('update_issue', { key: 'WEB-1', status: 'In Progress' }));
+    const updatedText = (updated.body.result as { content: { text: string }[] }).content[0]!.text;
+    expect((updated.body.result as { isError?: boolean }).isError).toBeUndefined();
+    const details = await admin.ok('GET', '/issues/WEB-1');
+    const d = await createProject(admin, 'WEB2').catch(() => null);
+    void d;
+    void updatedText;
+    const proj = await admin.ok('GET', '/projects/WEB');
+    const inProgress = proj.statuses.find((s: { name: string }) => s.name === 'In Progress');
+    expect(details.issue.statusId).toBe(inProgress.id);
+
+    const badStatus = await call(...tool('update_issue', { key: 'WEB-1', status: 'Nonexistent' }));
+    expect((badStatus.body.result as { isError?: boolean }).isError).toBe(true);
+
+    const comment = await call(
+      ...tool('add_comment', { key: 'WEB-1', markdown: 'Done in [PR](https://x.dev/1)' }),
+    );
+    expect((comment.body.result as { isError?: boolean }).isError).toBeUndefined();
+    const comments = await admin.ok('GET', '/issues/WEB-1/comments');
+    expect(comments.comments).toHaveLength(1);
+    expect(JSON.stringify(comments.comments[0].body)).toContain('https://x.dev/1');
+
+    const desc = await call(...tool('set_issue_description', { key: 'WEB-1', markdown: 'New body' }));
+    expect((desc.body.result as { isError?: boolean }).isError).toBeUndefined();
+    const after = await admin.ok('GET', '/issues/WEB-1');
+    expect(JSON.stringify(after.document.content)).toContain('New body');
+
+    const page = await call(
+      ...tool('create_page', { projectKey: 'WEB', title: 'Spec', markdown: 'Hello wiki' }),
+    );
+    const pageText = (page.body.result as { content: { text: string }[] }).content[0]!.text;
+    const pageId = (JSON.parse(pageText) as { id: string }).id;
+    const gotPage = await call(...tool('get_page', { pageId }));
+    expect((gotPage.body.result as { content: { text: string }[] }).content[0]!.text).toContain('Hello wiki');
+  });
+
+  it('requires authentication', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: { 'content-type': 'application/json' },
+      payload: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('offers only read tools to read-scoped tokens', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    await admin.ok('POST', '/projects/WEB/issues', { title: 'Readable' });
+    const token = await admin.ok('POST', '/auth/tokens', { name: 'reader', scope: 'read' });
+    const read = async (method: string, params: object) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/mcp',
+        headers: {
+          authorization: `Bearer ${token.token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        payload: { jsonrpc: '2.0', id: 1, method, params },
+      });
+      return { status: response.statusCode, body: sse(response.body) };
+    };
+    const list = await read('tools/list', {});
+    const names = (list.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(names).toContain('get_issue');
+    expect(names).not.toContain('create_issue');
+
+    const got = await read('tools/call', { name: 'get_issue', arguments: { key: 'WEB-1' } });
+    expect((got.body.result as { content: { text: string }[] }).content[0]!.text).toContain('Readable');
+  });
+});

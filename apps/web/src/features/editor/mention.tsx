@@ -1,3 +1,4 @@
+import { mentionNode } from '@app/editor-core';
 import { Mention } from '@tiptap/extension-mention';
 import { ReactRenderer } from '@tiptap/react';
 import { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
@@ -17,8 +18,7 @@ interface MentionItem {
 
 type SuggestionListHandle = { onKeyDown: (props: SuggestionKeyDownProps) => boolean };
 
-/** Mention node without the @-picker: parses/renders mention nodes in read-only editors. */
-export const mentionNode = Mention.configure({ HTMLAttributes: { class: 'mention' } });
+export { mentionNode };
 
 const SuggestionList = forwardRef<SuggestionListHandle, SuggestionProps<MentionItem>>(
   function SuggestionList(props, ref) {

@@ -1,0 +1,124 @@
+# AI agents and the MCP server
+
+Spolix does not embed an LLM and never sends your data to an AI provider. Instead it exposes a
+standard [MCP](https://modelcontextprotocol.io) endpoint, so the agent of your choice — Claude Code,
+Cursor, Devin, or any other MCP client — can read and update issues and wiki pages directly. The
+agent authenticates with a regular API token and can do exactly what that token's owner can do:
+project roles, private projects, guest restrictions and read-only token scopes all apply as usual.
+
+- [Setup](#setup)
+- [Client configuration](#client-configuration)
+- [Tool reference](#tool-reference)
+- [Recommended: a bot user per agent](#recommended-a-bot-user-per-agent)
+- [Markdown API](#markdown-api)
+- [Notes and limits](#notes-and-limits)
+
+## Setup
+
+1. Create an API token: **Profile → API tokens → New token**. Choose the `write` scope for an agent
+   that should create or update issues, or `read` for a reporting/search-only assistant.
+2. Point your MCP client at the endpoint:
+
+```
+https://spolix.example.com/api/v1/mcp
+```
+
+with the header `Authorization: Bearer spx_your_token`. Replace the host with your instance
+(for local development: `http://localhost:8080/api/v1/mcp`).
+
+## Client configuration
+
+**Claude Code:**
+
+```sh
+claude mcp add --transport http spolix https://spolix.example.com/api/v1/mcp \
+  --header "Authorization: Bearer spx_your_token"
+```
+
+**Cursor and other JSON-configured clients** (`mcp.json` or similar):
+
+```json
+{
+  "mcpServers": {
+    "spolix": {
+      "type": "http",
+      "url": "https://spolix.example.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer spx_your_token" }
+    }
+  }
+}
+```
+
+A smoke test without any client — list the tools and read an issue with curl:
+
+```sh
+TOKEN=spx_your_token
+curl -s -X POST https://spolix.example.com/api/v1/mcp \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_issue","arguments":{"key":"NIM-42"}}}'
+```
+
+Responses are SSE streams (`data: {...}` lines) — that is the normal MCP wire format, clients
+parse it themselves.
+
+## Tool reference
+
+Statuses, issue types and assignees are given **by name** — the tools resolve them internally
+(`status: "In Progress"`, `assignee: "alex@example.com"`). When a name does not match, the error
+lists the available values.
+
+| Tool                          | What it does                                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `search_issues`               | Full-text search over issues and pages the user can access.                                                                   |
+| `get_issue`                   | Full issue snapshot as Markdown: properties, description, subtasks, links, comments. The right way to start work on an issue. |
+| `my_issues`                   | Issues assigned to / reported by / watched by the user across projects.                                                       |
+| `list_sprints`                | Sprints of a project with their state.                                                                                        |
+| `get_page`                    | Wiki page as Markdown.                                                                                                        |
+| `create_issue`                | Create an issue; accepts a Markdown description, type, priority, assignee, estimate, due date, sprint, parent.                |
+| `update_issue`                | Change title, status, priority, assignee, estimate, due date, sprint.                                                         |
+| `set_issue_description`       | Replace the description with new Markdown.                                                                                    |
+| `add_comment`                 | Comment on an issue — use it to report progress, results and pull request links. Supports internal (guest-hidden) comments.   |
+| `create_page` / `update_page` | Create or rewrite wiki pages with Markdown content.                                                                           |
+
+## Recommended: a bot user per agent
+
+Any token works — including your personal one. But for permanent use we recommend creating a
+dedicated user account for each agent (for example `claude-bot@example.com`) and issuing the token
+to that account. It costs nothing and pays off quickly:
+
+- **A clear audit trail.** Activity entries, comments and notifications show exactly what the agent
+  did (`Claude bot moved NIM-42 to In Review`) instead of looking like you did it yourself.
+- **Scoped access.** Add the bot only to the projects the agent should touch — a private project
+  stays invisible to it even if you can see it.
+- **Independent revocation.** Removing the agent later means deleting one user or one token,
+  without touching your own tokens.
+- **Read-only assistants.** For an agent that should only search and report, combine a bot user
+  with a read-scoped token: it physically cannot write, and the MCP endpoint won't even advertise
+  the write tools to it.
+
+Setup: invite `claude-bot@example.com` as a member (or ask your workspace admin), add it to the
+relevant projects, sign in once as the bot and create its API token under **Profile → API tokens**.
+
+## Markdown API
+
+The same Markdown conversion is available over plain REST for scripts and other integrations:
+
+- `GET /api/v1/issues/:key/markdown` — the full issue snapshot (same format `get_issue` returns).
+- `GET /api/v1/pages/:pageId/markdown` — page as Markdown.
+- `PUT /api/v1/issues/:key/document` and `PUT /api/v1/pages/:pageId/document` accept
+  `{ "markdown": "...", "version": N }` as an alternative to ProseMirror JSON. The `version` must
+  match the current document version, so concurrent editors don't silently overwrite each other.
+
+## Notes and limits
+
+- The endpoint speaks Streamable HTTP (MCP protocol revision 2026-07-28) and remains compatible
+  with clients on the previous handshake. There is no separate SSE endpoint — everything is a POST
+  to the single URL.
+- Session-cookie authentication also works, but tokens are the right choice for agents: they are
+  scoped, can expire and can be revoked independently.
+- Internal comments are included in issue snapshots only for users allowed to see them — a guest
+  token never leaks them to the agent.
+- Webhooks, automation rules, notifications and the activity log react to agent actions exactly as
+  they react to human actions.

@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label.tsx';
 import { projectsQuery } from '@/lib/queries.ts';
 import { useErrorMessage } from '@/lib/use-error-message.ts';
 import { EMPTY_DOC, Editor } from '../editor/editor.tsx';
+import { issueTemplates } from './issue-templates.ts';
 import { useProject } from '../projects/use-project.ts';
 import { useCreateIssue } from './use-issue-actions.ts';
 
@@ -77,8 +78,11 @@ function CreateIssueForm({ projectKey, onClose }: { projectKey: string; onClose:
     priority: 'none' as Priority,
   });
   const [content, setContent] = useState<DocumentContent>(EMPTY_DOC);
+  const [initialContent, setInitialContent] = useState<DocumentContent>(EMPTY_DOC);
+  const [templateId, setTemplateId] = useState('');
   const [another, setAnother] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
+  const templates = issueTemplates(t);
 
   return (
     <form
@@ -98,6 +102,8 @@ function CreateIssueForm({ projectKey, onClose }: { projectKey: string; onClose:
               if (!another) return onClose();
               setForm((f) => ({ ...f, title: '' }));
               setContent(EMPTY_DOC);
+              setInitialContent(EMPTY_DOC);
+              setTemplateId('');
               setEditorKey((k) => k + 1);
             },
           },
@@ -161,10 +167,32 @@ function CreateIssueForm({ projectKey, onClose }: { projectKey: string; onClose:
           </Select>
         </div>
       </div>
+      <div className="grid gap-2">
+        <Label htmlFor="new-template">{t('templates.label')}</Label>
+        <Select
+          id="new-template"
+          value={templateId}
+          onChange={(e) => {
+            const template = templates.find((tp) => tp.id === e.target.value);
+            setTemplateId(e.target.value);
+            const next = template?.content ?? EMPTY_DOC;
+            setContent(next);
+            setInitialContent(next);
+            setEditorKey((k) => k + 1);
+          }}
+        >
+          <option value="">{t('templates.blank')}</option>
+          {templates.map((tp) => (
+            <option key={tp.id} value={tp.id}>
+              {tp.name}
+            </option>
+          ))}
+        </Select>
+      </div>
       <div className="max-h-80 overflow-y-auto rounded-md border p-3">
         <Editor
           key={editorKey}
-          content={EMPTY_DOC}
+          content={initialContent}
           placeholder={t('descriptionPlaceholder')}
           mentionUsers={project.people.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }))}
           onChange={(doc) => setContent(doc)}

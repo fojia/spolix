@@ -143,5 +143,23 @@
   "addPropertyMenu": "Add property",
   "addLabel": "Add label",
   "breadcrumbs": "Breadcrumbs",
-  "deletedUser": "Deleted user"
+  "deletedUser": "Deleted user",
+  "copyForAi": "Copy for AI",
+  "templates": {
+    "label": "Template",
+    "blank": "Blank",
+    "bug": {
+      "name": "Bug report",
+      "steps": "Steps to reproduce",
+      "expected": "Expected behavior",
+      "actual": "Actual behavior",
+      "environment": "Environment"
+    },
+    "feature": {
+      "name": "Feature",
+      "context": "Context",
+      "acceptance": "Acceptance criteria",
+      "outOfScope": "Out of scope"
+    }
+  }
 }

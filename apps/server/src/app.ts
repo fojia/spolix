@@ -52,6 +52,7 @@ import { sprintsRoutes } from './modules/sprints.ts';
 import { usersRoutes } from './modules/users.ts';
 import { viewsRoutes } from './modules/views.ts';
 import { webhooksRoutes } from './modules/webhooks.ts';
+import { mcpRoutes } from './modules/mcp.ts';
 import { workspaceRoutes } from './modules/workspace.ts';
 
 declare module 'fastify' {
@@ -206,6 +207,7 @@ export async function buildApp({
       await api.register(reportsRoutes);
       await api.register(collabRoutes);
       await api.register(webhooksRoutes);
+      await api.register(mcpRoutes);
     },
     { prefix: '/api/v1' },
   );

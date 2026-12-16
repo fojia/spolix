@@ -2,6 +2,7 @@ import { type Attachment, type Issue, type IssueDocument, parseIssueKey } from '
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  Bot,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -81,6 +82,7 @@ export function IssueDetailsView({
   const [title, setTitle] = useState(issue.title);
   const [titleSource, setTitleSource] = useState(issue.title);
   const [copied, setCopied] = useState(false);
+  const [copiedAi, setCopiedAi] = useState(false);
   const [inspector, setInspector] = useState(readInspector);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -227,6 +229,19 @@ export function IssueDetailsView({
             }}
           >
             <Link2 className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 max-sm:size-9"
+            title={copiedAi ? tc('actions.copied') : t('copyForAi')}
+            onClick={async () => {
+              const markdown = await api<string>(`/issues/${issue.key}/markdown`, { text: true });
+              await navigator.clipboard.writeText(markdown);
+              setCopiedAi(true);
+            }}
+          >
+            <Bot className="size-4" />
           </Button>
           {onClose && (
             <Link to="/issues/$issueKey" params={{ issueKey: issue.key }} title={t('openFull')}>

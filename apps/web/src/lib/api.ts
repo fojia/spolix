@@ -11,7 +11,14 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    /** Return the body as plain text instead of JSON. */ text?: boolean;
+  } = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
@@ -24,6 +31,10 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     throw new ApiError('NETWORK_ERROR', 0);
   }
   if (response.status === 204) return undefined as T;
+  if (options.text) {
+    if (!response.ok) throw new ApiError('INTERNAL_ERROR', response.status);
+    return (await response.text()) as T;
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError((data as ApiErrorBody | null)?.error?.code ?? 'INTERNAL_ERROR', response.status);

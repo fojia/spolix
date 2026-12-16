@@ -1,6 +1,8 @@
+import { parseMarkdown } from '@app/editor-core';
 import {
   activitySchema,
   bulkDeleteInputSchema,
+  type DocumentContent,
   bulkUpdateInputSchema,
   commentInputSchema,
   commentSchema,
@@ -42,6 +44,7 @@ import {
 import { recordActivity } from '../lib/activity.ts';
 import { requireAuth } from '../lib/auth.ts';
 import { loadFieldValues } from '../lib/custom-fields.ts';
+import { issueMarkdownSnapshot } from '../lib/markdown.ts';
 import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
 import { parseDocContent } from '../lib/doc-schema.ts';
 import { toCommentDto, toIssueDto, type IssueRecord } from '../lib/dto.ts';
@@ -399,7 +402,8 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const access = await requireIssue(request, request.params.issueKey, 'issues.write');
       const { issue } = access;
-      const { content, version } = request.body;
+      const { content, markdown, version } = request.body;
+      const resolved = content ?? (parseMarkdown(markdown!) as DocumentContent);
       const [owner] = await app.db
         .select({ documentId: issues.documentId })
         .from(issues)
@@ -408,7 +412,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const row = await replaceDocumentContent(
         app,
         await collabContext(app, request.auth!, owner!.documentId),
-        content,
+        resolved,
         version,
       );
       return {
@@ -419,6 +423,28 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       };
     },
   );
+
+  /** Self-contained Markdown snapshot of the issue: properties, description, relations and comments. */
+  app.get('/issues/:issueKey/markdown', { schema: { params: issueParams } }, async (request, reply) => {
+    const { issue, user } = await requireIssue(request, request.params.issueKey, 'project.view');
+    const [[doc], fieldValues] = await Promise.all([
+      app.db
+        .select({ content: documents.content })
+        .from(documents)
+        .innerJoin(issues, eq(issues.documentId, documents.id))
+        .where(eq(issues.id, issue.id)),
+      loadFieldValues(app.db, [issue.id]),
+    ]);
+    const markdown = await issueMarkdownSnapshot(
+      app.db,
+      issue,
+      user,
+      doc!.content as DocumentContent,
+      app.config.APP_URL,
+      fieldValues.get(issue.id) ?? {},
+    );
+    return reply.type('text/markdown; charset=utf-8').send(markdown);
+  });
 
   // ---------- Comments ----------
 

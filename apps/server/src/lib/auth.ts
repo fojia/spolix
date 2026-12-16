@@ -41,7 +41,9 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
           via: 'token',
           tokenScope: resolved.scope,
         };
-        if (resolved.scope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        // MCP speaks JSON-RPC over POST for everything including reads; scope is enforced per-tool.
+        const mcp = request.url.split('?')[0] === '/api/v1/mcp';
+        if (!mcp && resolved.scope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
           throw new AppError('TOKEN_READ_ONLY');
         }
       }
