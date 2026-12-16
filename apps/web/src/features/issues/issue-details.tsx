@@ -83,6 +83,7 @@ export function IssueDetailsView({
   const [titleSource, setTitleSource] = useState(issue.title);
   const [copied, setCopied] = useState(false);
   const [copiedAi, setCopiedAi] = useState(false);
+  const [copyAiError, setCopyAiError] = useState<unknown>(null);
   const [inspector, setInspector] = useState(readInspector);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -236,9 +237,14 @@ export function IssueDetailsView({
             className="size-8 max-sm:size-9"
             title={copiedAi ? tc('actions.copied') : t('copyForAi')}
             onClick={async () => {
-              const markdown = await api<string>(`/issues/${issue.key}/markdown`, { text: true });
-              await navigator.clipboard.writeText(markdown);
-              setCopiedAi(true);
+              try {
+                const markdown = await api<string>(`/issues/${issue.key}/markdown`, { text: true });
+                await navigator.clipboard.writeText(markdown);
+                setCopiedAi(true);
+                setTimeout(() => setCopiedAi(false), 2000);
+              } catch (error) {
+                setCopyAiError(error);
+              }
             }}
           >
             <Bot className="size-4" />
@@ -306,7 +312,7 @@ export function IssueDetailsView({
           }}
         />
         <IssuePropertyChips details={details} project={project} onChange={(patch) => update.mutate(patch)} />
-        <FormError>{errorMessage(update.error ?? remove.error)}</FormError>
+        <FormError>{errorMessage(update.error ?? remove.error ?? copyAiError)}</FormError>
         {inspector && (
           <section aria-label={t('inspector')} className="rounded-lg border bg-card/50 p-4" data-inspector>
             <IssueProperties details={details} project={project} onChange={(patch) => update.mutate(patch)}>

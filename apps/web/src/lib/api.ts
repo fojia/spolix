@@ -31,11 +31,21 @@ export async function api<T>(
     throw new ApiError('NETWORK_ERROR', 0);
   }
   if (response.status === 204) return undefined as T;
+  const raw = await response.text();
+  const parseErrorBody = () => {
+    try {
+      return JSON.parse(raw) as ApiErrorBody | null;
+    } catch {
+      return null;
+    }
+  };
   if (options.text) {
-    if (!response.ok) throw new ApiError('INTERNAL_ERROR', response.status);
-    return (await response.text()) as T;
+    if (!response.ok) {
+      throw new ApiError(parseErrorBody()?.error?.code ?? 'INTERNAL_ERROR', response.status);
+    }
+    return raw as T;
   }
-  const data = await response.json().catch(() => null);
+  const data = parseErrorBody();
   if (!response.ok) {
     throw new ApiError((data as ApiErrorBody | null)?.error?.code ?? 'INTERNAL_ERROR', response.status);
   }

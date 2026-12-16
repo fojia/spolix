@@ -357,14 +357,14 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
   /** The page as Markdown: title as H1 followed by the content. */
   app.get('/pages/:pageId/markdown', { schema: { params: pageParams } }, async (request, reply) => {
     const page = await loadPage(request, request.params.pageId);
-    await requireProject(request, { id: page.projectId }, 'project.view');
+    const { user } = await requireProject(request, { id: page.projectId }, 'project.view');
     const [doc] = await app.db
       .select({ content: documents.content })
       .from(documents)
       .where(eq(documents.id, page.documentId))
       .limit(1);
     const body = (
-      await serializeDocumentMarkdown(app.db, doc!.content as DocumentContent, app.config.APP_URL)
+      await serializeDocumentMarkdown(app.db, doc!.content as DocumentContent, app.config.APP_URL, user)
     ).trim();
     const markdown = `# ${page.title}\n\n${body ? `${body}\n` : ''}`;
     return reply.type('text/markdown; charset=utf-8').send(markdown);

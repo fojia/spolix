@@ -1,5 +1,5 @@
 import type { DocumentContent } from '@app/shared';
-import { docSchema } from '@app/editor-core';
+import { docSchema, sanitizeLinkProtocols } from '@app/editor-core';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { AppError } from './errors.ts';
 
@@ -9,6 +9,9 @@ export { docSchema };
 export function parseDocContent(content: DocumentContent, field = 'content') {
   if (!content.content?.length) return docSchema.topNodeType.createAndFill()!;
   try {
+    // Strip script-protocol links before anything else can store them: the schema checks
+    // structure, not attribute values, and the collaborative path does not re-validate attrs.
+    sanitizeLinkProtocols(content as never);
     const node = ProseMirrorNode.fromJSON(docSchema, content);
     node.check();
     let invalidImage = false;

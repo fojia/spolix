@@ -69,31 +69,65 @@ function normalizeInlineTopLevel(doc: JSONContent): JSONContent {
   return { ...doc, content: out };
 }
 
-/** Parses Markdown into editor JSON. Remote images become plain links; unknown HTML is never raw HTML. */
-export function parseMarkdown(markdown: string): JSONContent {
-  return normalizeInlineTopLevel(createManager().parse(markdown) as JSONContent);
+/** href is safe when relative, an anchor, or uses an allowlisted protocol. */
+export function isSafeHref(href: string): boolean {
+  // Browsers ignore whitespace/control characters inside the protocol, so compact before checking.
+  // eslint-disable-next-line no-control-regex -- stripping control characters is the point: browsers ignore them inside the protocol
+  const compact = href.replace(/[\s\x00-\x1f]+/g, '').toLowerCase();
+  if (compact.startsWith('/') || compact.startsWith('#')) return true;
+  const scheme = compact.match(/^([a-z][a-z0-9+.-]*):/);
+  if (!scheme) return true;
+  return scheme[1] === 'http' || scheme[1] === 'https' || scheme[1] === 'mailto';
 }
 
-/** Splits off the first top-level H1 as the page title; returns the remaining document. */
+/**
+ * Removes link marks whose href uses a disallowed protocol (`javascript:`, `data:`, ...) —
+ * the schema validates structure but not attribute values, so unsanitized input would be
+ * stored and rendered as a clickable script URL (stored XSS). The link text is kept.
+ */
+export function sanitizeLinkProtocols(doc: JSONContent): JSONContent {
+  const walk = (node: JSONContent) => {
+    if (Array.isArray(node.marks)) {
+      node.marks = node.marks.filter(
+        (mark) =>
+          mark.type !== 'link' ||
+          typeof mark.attrs?.href !== 'string' ||
+          isSafeHref(mark.attrs.href as string),
+      );
+    }
+    if (Array.isArray(node.content)) for (const child of node.content) walk(child);
+  };
+  walk(doc);
+  return doc;
+}
+
+/** Parses Markdown into editor JSON. Remote images become plain links; unknown HTML is never raw HTML. */
+export function parseMarkdown(markdown: string): JSONContent {
+  return sanitizeLinkProtocols(normalizeInlineTopLevel(createManager().parse(markdown) as JSONContent));
+}
+
+/** Splits off the leading top-level H1 as the page title; returns the remaining document. */
 export function extractTitle(doc: JSONContent): { title: string | null; content: JSONContent } {
+  const isEmptyParagraph = (node: JSONContent) =>
+    node.type === 'paragraph' &&
+    (!node.content || node.content.every((child) => child.type === 'text' && !(child.text ?? '').trim()));
   const nodes = [...(doc.content ?? [])];
+  while (nodes.length && isEmptyParagraph(nodes[0]!)) nodes.shift();
   let title: string | null = null;
-  const index = nodes.findIndex((node) => node.type === 'heading' && node.attrs?.level === 1);
-  if (index >= 0) {
-    const heading = nodes[index]!;
-    const text = (heading.content ?? [])
+  // Only an H1 at the very start of the document is the title; a heading appearing
+  // after other content is a section heading and must stay in place.
+  const first = nodes[0];
+  if (first?.type === 'heading' && first.attrs?.level === 1) {
+    const text = (first.content ?? [])
       .map((node) => node.text ?? '')
       .join('')
       .trim();
     if (text) {
       title = text;
-      nodes.splice(index, 1);
+      nodes.shift();
     }
   }
   // Trim leading empty paragraphs left behind by the heading removal.
-  const isEmptyParagraph = (node: JSONContent) =>
-    node.type === 'paragraph' &&
-    (!node.content || node.content.every((child) => child.type === 'text' && !(child.text ?? '').trim()));
   while (nodes.length && isEmptyParagraph(nodes[0]!)) nodes.shift();
   return {
     title,

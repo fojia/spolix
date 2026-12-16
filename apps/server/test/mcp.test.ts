@@ -49,6 +49,7 @@ describe('MCP endpoint', () => {
     const list = await call('tools/list', {});
     const names = (list.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
     for (const expected of [
+      'list_projects',
       'search_issues',
       'get_issue',
       'my_issues',
@@ -77,6 +78,10 @@ describe('MCP endpoint', () => {
     expect(issue.key).toBe('WEB-1');
     expect(issue.priority).toBe('high');
     expect(issue.assigneeId).toBe(member.id);
+
+    const projects = await call(...tool('list_projects', {}));
+    const projectsText = (projects.body.result as { content: { text: string }[] }).content[0]!.text;
+    expect(projectsText).toContain('WEB');
 
     const got = await call(...tool('get_issue', { key: 'WEB-1' }));
     const markdown = (got.body.result as { content: { text: string }[] }).content[0]!.text;

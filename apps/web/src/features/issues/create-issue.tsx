@@ -174,6 +174,16 @@ function CreateIssueForm({ projectKey, onClose }: { projectKey: string; onClose:
           value={templateId}
           onChange={(e) => {
             const template = templates.find((tp) => tp.id === e.target.value);
+            // Confirm only when the user actually edited the description; switching
+            // between templates with untouched template content replaces silently.
+            const currentTemplate = templates.find((tp) => tp.id === templateId);
+            const pristine = [EMPTY_DOC, currentTemplate?.content]
+              .filter(Boolean)
+              .some((base) => JSON.stringify(content) === JSON.stringify(base));
+            if (!pristine && !confirm(t('templates.overwriteConfirm'))) {
+              e.target.value = templateId;
+              return;
+            }
             setTemplateId(e.target.value);
             const next = template?.content ?? EMPTY_DOC;
             setContent(next);

@@ -160,6 +160,7 @@
       "context": "Context",
       "acceptance": "Acceptance criteria",
       "outOfScope": "Out of scope"
-    }
+    },
+    "overwriteConfirm": "Replace the current description with the template?"
   }
 }

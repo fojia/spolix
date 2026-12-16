@@ -3,6 +3,7 @@ import type { DocumentContent } from '@app/shared';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import {
+  attachments,
   comments,
   customFields,
   issueLinks,
@@ -38,14 +39,18 @@ export async function serializeDocumentMarkdown(
   db: Db,
   content: DocumentContent,
   origin: string,
+  user: UserRow,
 ): Promise<string> {
   const ids = [...pageRefIds(content)];
   const titles = new Map<string, string>();
   if (ids.length) {
+    // Titles of pages the requesting user cannot access stay unresolved — the web
+    // editor hides them as well (the summary endpoint requires project.view).
     const rows = await db
       .select({ id: pages.id, title: pages.title })
       .from(pages)
-      .where(inArray(pages.id, ids));
+      .innerJoin(projects, eq(projects.id, pages.projectId))
+      .where(and(inArray(pages.id, ids), accessibleProjectsCondition(user)));
     for (const row of rows) titles.set(row.id, row.title);
   }
   return serializeMarkdown(content as never, {
@@ -97,7 +102,7 @@ export async function issueMarkdownSnapshot(
     return rows.map((row) => ({ ...row, direction }));
   };
 
-  const [childRows, parentRows, outward, inward, commentRows] = await Promise.all([
+  const [childRows, parentRows, outward, inward, commentRows, attachmentRows] = await Promise.all([
     db
       .select({
         number: issues.number,
@@ -126,6 +131,17 @@ export async function issueMarkdownSnapshot(
         ),
       )
       .orderBy(asc(comments.createdAt)),
+    db
+      .select({
+        id: attachments.id,
+        filename: attachments.filename,
+        contentType: attachments.contentType,
+        size: attachments.size,
+        inline: attachments.inline,
+        commentId: attachments.commentId,
+      })
+      .from(attachments)
+      .where(and(eq(attachments.issueId, issue.id), sql`${attachments.commentId} is null`)),
   ]);
   const labelIds = issue.labelIds;
   const linkRows = [...outward, ...inward];
@@ -203,7 +219,7 @@ export async function issueMarkdownSnapshot(
   push('Created', issue.createdAt.toISOString());
   lines.push(...props, '');
 
-  const description = (await serializeDocumentMarkdown(db, documentContent, base)).trim();
+  const description = (await serializeDocumentMarkdown(db, documentContent, base, user)).trim();
   if (description) lines.push('## Description', '', description, '');
 
   if (childRows.length) {
@@ -225,13 +241,25 @@ export async function issueMarkdownSnapshot(
     lines.push('');
   }
 
+  if (attachmentRows.length) {
+    lines.push('## Attachments', '');
+    for (const file of attachmentRows) {
+      const inline = file.inline ? ' (inline in the description)' : '';
+      lines.push(
+        `- [${file.filename}](${base}/api/v1/attachments/${file.id}) — ${file.contentType}, ${file.size} bytes${inline}`,
+      );
+    }
+    lines.push('');
+    lines.push('Downloading attachments requires the same authentication as this snapshot.', '');
+  }
+
   if (commentRows.length) {
     lines.push('## Comments', '');
     for (const [index, comment] of commentRows.entries()) {
       const author = comment.authorId ? (personName.get(comment.authorId) ?? 'Unknown user') : 'Unknown user';
       const internal = comment.internal ? ' (internal)' : '';
       lines.push(`### ${author} — ${comment.createdAt.toISOString()}${internal}`, '');
-      lines.push((await serializeDocumentMarkdown(db, comment.body as DocumentContent, base)).trim());
+      lines.push((await serializeDocumentMarkdown(db, comment.body as DocumentContent, base, user)).trim());
       if (index < commentRows.length - 1) lines.push('', '---');
       lines.push('');
     }

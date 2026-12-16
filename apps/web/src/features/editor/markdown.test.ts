@@ -167,6 +167,25 @@ describe('markdown import', () => {
     const { title } = extractTitle(parseMarkdown('## Not h1\n\ntext'));
     expect(title).toBeNull();
   });
+
+  it('keeps a mid-document h1 in place instead of extracting it as title', () => {
+    const { title, content } = extractTitle(parseMarkdown('Intro paragraph\n\n# Section heading\n\nmore'));
+    expect(title).toBeNull();
+    const json = JSON.stringify(content);
+    expect(json).toContain('Section heading');
+    // the heading stays before 'more', i.e. document order is preserved
+    expect(json.indexOf('Intro paragraph')).toBeLessThan(json.indexOf('Section heading'));
+    expect(json.indexOf('Section heading')).toBeLessThan(json.indexOf('more'));
+  });
+
+  it('strips script-protocol links but keeps safe ones', () => {
+    const doc = parseMarkdown('[click](javascript:alert(1)) and [ok](https://x.dev) and [rel](/wiki/a)');
+    const json = JSON.stringify(doc);
+    expect(json).not.toContain('javascript:');
+    expect(json).toContain('click');
+    expect(json).toContain('https://x.dev');
+    expect(json).toContain('/wiki/a');
+  });
 });
 
 describe('slugify', () => {

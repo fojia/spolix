@@ -208,3 +208,111 @@ describe('markdown endpoints', () => {
     expect(json).toContain('https://evil.example.com/x.png');
   });
 });
+
+describe('markdown security and permissions', () => {
+  it('strips script-protocol links from markdown input', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'XSS check' });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      markdown: '[click](javascript:alert(1))\n\n[ok](https://example.com) and [relative](/wiki/x)',
+    });
+    const after = await admin.ok('GET', `/issues/${issue.key}`);
+    const json = JSON.stringify(after.document.content);
+    expect(json).not.toContain('javascript:');
+    expect(json).toContain('click'); // the link text is kept
+    expect(json).toContain('https://example.com');
+    expect(json).toContain('/wiki/x');
+  });
+
+  it('strips script-protocol links from direct JSON document writes', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'XSS check JSON' });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'click',
+                marks: [{ type: 'link', attrs: { href: 'java\tscript:alert(1)' } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const after = await admin.ok('GET', `/issues/${issue.key}`);
+    expect(JSON.stringify(after.document.content)).not.toContain('script:alert');
+  });
+
+  it('does not leak private page titles through page references in exports', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    await createProject(admin, 'SEC', 'scrum', { visibility: 'private' });
+    const page = await admin.ok('POST', '/projects/SEC/pages', { title: 'Secret roadmap' });
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Refs page' });
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    await admin.ok('PUT', `/issues/${issue.key}/document`, {
+      version: details.document.version,
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'pageRef', attrs: { pageId: page.id } }] }],
+      },
+    });
+
+    const asAdmin = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(asAdmin.body).toContain('Secret roadmap');
+
+    // The member can read WEB but is not part of the private project.
+    const asMember = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: member.cookie },
+    });
+    expect(asMember.statusCode).toBe(200);
+    expect(asMember.body).not.toContain('Secret roadmap');
+  });
+
+  it('lists issue attachments in the snapshot', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'With file' });
+    const boundary = '----md-test-boundary';
+    const upload = await app.inject({
+      method: 'POST',
+      url: `/api/v1/issues/${issue.key}/attachments`,
+      headers: { cookie: admin.cookie, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="spec.pdf"\r\n` +
+            `Content-Type: application/pdf\r\n\r\n`,
+        ),
+        Buffer.from('pdf-bytes'),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+    });
+    expect(upload.statusCode).toBeLessThan(300);
+    const markdown = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/markdown`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(markdown.statusCode).toBe(200);
+    expect(markdown.body).toContain('## Attachments');
+    expect(markdown.body).toContain('[spec.pdf](');
+    expect(markdown.body).toContain('application/pdf');
+  });
+});

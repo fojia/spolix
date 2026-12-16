@@ -79,6 +79,23 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     const projectKey = z.string().describe('Project key, e.g. NIM');
 
     server.registerTool(
+      'list_projects',
+      {
+        description:
+          "Projects the user can access, with keys, names and the user's role. Start here to discover project keys.",
+        inputSchema: z.object({}),
+      },
+      async () => {
+        try {
+          const result = await json(auth, headers, 'GET', '/projects');
+          return text(JSON.stringify(result, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
       'search_issues',
       {
         description: 'Full-text search over issues (and pages) the user can access',
@@ -245,6 +262,11 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       },
       async (input) => {
         try {
+          const { key, ...fields } = input;
+          void key;
+          if (!Object.values(fields).some((value) => value !== undefined)) {
+            return failure('Nothing to update: pass at least one field besides the key.');
+          }
           const project = input.key.split('-')[0]!;
           const details = await projectDetails(auth, headers, project);
           let statusId: string | undefined;
@@ -410,9 +432,15 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     const forwardHeaders: Record<string, string> = {};
     if (request.headers.authorization) forwardHeaders.authorization = request.headers.authorization;
     if (request.headers.cookie) forwardHeaders.cookie = request.headers.cookie;
+    // The SDK forwards `req.auth` into the handler context as `authInfo`; the `extra`
+    // envelope shape is an internal contract of the SDK version pinned in package.json —
+    // if a dependency upgrade breaks it, the MCP integration tests fail loudly.
     (request.raw as { auth?: unknown }).auth = {
       extra: { spolixAuth: request.auth, spolixHeaders: forwardHeaders },
     };
+    // The transport writes the response (sometimes an open SSE stream) directly to the
+    // raw socket; hijack opts out of fastify's own send/timeout lifecycle for this reply.
+    reply.hijack();
     return node(request.raw, reply.raw, request.body);
   });
 };
