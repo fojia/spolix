@@ -577,7 +577,7 @@ describe('activity provenance', () => {
       clientInfo: { name: 'test', version: '1' },
     });
     const created = await call(...tool('create_issue', { projectKey: 'WEB', title: 'MCP provenance probe' }));
-    expect(created.isError).toBeUndefined();
+    expect((created.body.result as { isError?: boolean }).isError).toBeUndefined();
 
     // Through a plain token — null; through an agent-flagged token — 'agent'.
     const mk = async (agent: boolean) => {
