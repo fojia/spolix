@@ -574,10 +574,13 @@ describe('activity provenance', () => {
     await call('initialize', {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'test', version: '1' },
+      clientInfo: { name: 'tést', version: '1' },
     });
     const created = await call(...tool('create_issue', { projectKey: 'WEB', title: 'MCP provenance probe' }));
     expect((created.body.result as { isError?: boolean }).isError).toBeUndefined();
+    const issue = JSON.parse((created.body.result as { content: { text: string }[] }).content[0]!.text) as {
+      key: string;
+    };
 
     // Through a plain token — null; through an agent-flagged token — 'agent'.
     const mk = async (agent: boolean) => {
@@ -614,8 +617,81 @@ describe('activity provenance', () => {
     const createdRows = rows.filter((row) => row.action === 'issue.created');
     const byOrder = createdRows.map((row) => row.via).sort();
     expect(createdRows.length).toBeGreaterThanOrEqual(3);
-    expect(byOrder).toContain('mcp');
+    expect(byOrder).toContain('mcp:tést');
     expect(byOrder).toContain('agent');
     expect(byOrder).toContain(null);
+    const history = await app.inject({
+      method: 'GET',
+      url: `/api/v1/issues/${issue.key}/activity`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(history.statusCode).toBe(200);
+    expect(
+      history.json().activity.find((row: { action: string }) => row.action === 'issue.created').via,
+    ).toBe('mcp:tést');
+  });
+
+  it('marks wiki page versions created or edited through MCP and with agent tokens', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    await call('initialize', {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+
+    const created = await call(
+      ...tool('create_page', { projectKey: 'WEB', title: 'MCP provenance page', markdown: 'agent text' }),
+    );
+    expect((created.body.result as { isError?: boolean }).isError).toBeUndefined();
+    const page = JSON.parse((created.body.result as { content: { text: string }[] }).content[0]!.text) as {
+      id: string;
+    };
+
+    const tokenResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/tokens',
+      headers: { cookie: admin.cookie },
+      payload: { name: 'page-agent', scope: 'write', agent: true, expiresInDays: null },
+    });
+    const token = tokenResponse.json().token as string;
+    const restPage = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects/WEB/pages',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { title: 'REST agent page' },
+    });
+    expect(restPage.statusCode).toBe(200);
+    const restPageId = restPage.json().id as string;
+    const details = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pages/${restPageId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const saved = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/pages/${restPageId}/document`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { markdown: 'REST agent text', version: details.json().document.version },
+    });
+    expect(saved.statusCode).toBe(200);
+
+    const { pageVersions } = await import('../src/db/schema.ts');
+    const { desc, inArray } = await import('drizzle-orm');
+    const rows = await app.db
+      .select({ pageId: pageVersions.pageId, via: pageVersions.via })
+      .from(pageVersions)
+      .where(inArray(pageVersions.pageId, [page.id, restPageId]))
+      .orderBy(desc(pageVersions.createdAt));
+    expect(rows.filter((row) => row.pageId === page.id).map((row) => row.via)).toContain('mcp:test');
+    expect(rows.filter((row) => row.pageId === restPageId).map((row) => row.via)).toEqual(['agent']);
+    const versions = await app.inject({
+      method: 'GET',
+      url: `/api/v1/pages/${page.id}/versions`,
+      headers: { cookie: admin.cookie },
+    });
+    expect(versions.statusCode).toBe(200);
+    expect(versions.json().versions[0].via).toBe('mcp:test');
   });
 });

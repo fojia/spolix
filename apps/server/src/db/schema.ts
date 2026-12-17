@@ -525,6 +525,7 @@ export const pageVersions = pgTable(
     content: jsonb().notNull(),
     contentHash: text().notNull(),
     authorId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    via: text(),
     createdAt: createdAt(),
   },
   (t) => [index('page_versions_page_created_at_idx').on(t.pageId, sql`${t.createdAt} desc`)],

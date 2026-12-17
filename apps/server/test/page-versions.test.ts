@@ -78,6 +78,30 @@ describe('page version history', () => {
     expect(rows[0]!.title).toBe('Renamed');
   });
 
+  it('does not coalesce versions across different provenance', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB', 'kanban');
+    const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Provenance split' });
+    await recordPageVersion(db, {
+      pageId: page.id,
+      title: 'Provenance split',
+      content: doc('human edit'),
+      authorId: admin.id,
+      via: null,
+    });
+    await recordPageVersion(db, {
+      pageId: page.id,
+      title: 'Provenance split',
+      content: doc('agent edit'),
+      authorId: admin.id,
+      via: 'mcp:test',
+    });
+    const rows = await versionRows(page.id);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows[0]!.via).toBe('mcp:test');
+    expect(rows.some((row) => row.via === null)).toBe(true);
+  });
+
   it('records versions for collaborative saves', async () => {
     const { admin } = await setupTeam(app);
     await createProject(admin, 'WEB', 'kanban');
@@ -126,7 +150,7 @@ describe('page version history', () => {
     });
     const rows = await versionRows(page.id);
     expect(rows).toHaveLength(200);
-    expect(JSON.stringify(rows.at(-1)!.content)).toContain('old 1');
+    expect(JSON.stringify(rows.at(-1)!.content)).toContain('old 2');
     expect(rows.some((row) => row.contentHash === 'hash-0')).toBe(false);
   });
 

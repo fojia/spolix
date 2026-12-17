@@ -25,6 +25,11 @@
     "en": "English",
     "ru": "Русский"
   },
+  "provenance": {
+    "mcp": "via MCP",
+    "mcpClient": "via MCP · {{client}}",
+    "agent": "via agent"
+  },
   "saved": "Saved",
   "palette": {
     "title": "Command palette",

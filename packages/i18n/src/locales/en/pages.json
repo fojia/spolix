@@ -88,7 +88,7 @@
   },
   "versions": {
     "title": "Version history",
-    "empty": "No versions yet. Versions appear after the first save.",
+    "empty": "No versions yet.",
     "current": "current",
     "restore": "Restore this version",
     "restoreConfirm": "The current content will be saved as a version before restoring."

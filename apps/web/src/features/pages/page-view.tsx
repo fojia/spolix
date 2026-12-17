@@ -24,6 +24,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FormError } from '@/components/form.tsx';
+import { ProvenanceBadge } from '@/components/provenance-badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Menu, MenuItem } from '@/components/ui/menu.tsx';
 import { api, uploadFile } from '@/lib/api.ts';
@@ -539,8 +540,9 @@ function PageVersionHistory({
                   </span>
                 )}
               </span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {authorName(version.author) ?? '—'}
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="truncate">{authorName(version.author) ?? '—'}</span>
+                <ProvenanceBadge via={version.via} />
               </span>
             </button>
           ))}

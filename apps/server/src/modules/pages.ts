@@ -34,6 +34,7 @@ import { markdownInlineText } from '@app/editor-core';
 import { parseMarkdownDocument, serializeDocumentMarkdown } from '../lib/markdown.ts';
 import { backlinksOfDocument } from '../lib/notify.ts';
 import { accessibleProjectsCondition, lockProject, requireProject } from '../lib/project-access.ts';
+import { provenanceOf } from '../lib/auth.ts';
 import { recordPageVersion } from '../lib/page-versions.ts';
 import { insertTrashItem, snapshotPageTree } from '../lib/trash.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -52,6 +53,7 @@ type VersionJoinRow = {
   id: string;
   title: string;
   createdAt: Date;
+  via: string | null;
   authorUserId: string | null;
   authorName: string | null;
   authorDeleted: Date | null;
@@ -62,6 +64,7 @@ function versionDto(row: VersionJoinRow) {
     id: row.id,
     title: row.title,
     createdAt: row.createdAt.toISOString(),
+    via: row.via,
     author: row.authorUserId
       ? { id: row.authorUserId, name: row.authorName!, deleted: row.authorDeleted !== null }
       : null,
@@ -183,6 +186,14 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
             createdBy: user.id,
           })
           .returning();
+        await recordPageVersion(tx, {
+          pageId: row!.id,
+          title,
+          content: docContent,
+          authorId: user.id,
+          via: provenanceOf(request),
+          force: true,
+        });
         return row!;
       });
       changed(project.key);
@@ -266,6 +277,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
             title: patch.title,
             content: doc?.content ?? {},
             authorId: user.id,
+            via: provenanceOf(request),
           });
         }
         const moves = patch.parentId !== undefined || patch.position !== undefined;
@@ -380,7 +392,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
       const resolved = content ?? parseMarkdownDocument(markdown!);
       const row = await replaceDocumentContent(
         app,
-        await collabContext(app, request.auth!, page.documentId),
+        await collabContext(app, request.auth!, page.documentId, provenanceOf(request)),
         resolved,
         version,
       );
@@ -404,6 +416,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
           id: pageVersions.id,
           title: pageVersions.title,
           createdAt: pageVersions.createdAt,
+          via: pageVersions.via,
           ...versionAuthorSelect,
         })
         .from(pageVersions)
@@ -426,6 +439,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
           title: pageVersions.title,
           content: pageVersions.content,
           createdAt: pageVersions.createdAt,
+          via: pageVersions.via,
           ...versionAuthorSelect,
         })
         .from(pageVersions)
@@ -462,9 +476,10 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
         title: page.title,
         content: currentDocument.content,
         authorId: user.id,
+        via: provenanceOf(request),
         force: true,
       });
-      const context = await collabContext(app, request.auth!, page.documentId);
+      const context = await collabContext(app, request.auth!, page.documentId, provenanceOf(request));
       context.skipPageVersion = true;
       const row = await replaceDocumentContent(
         app,
@@ -481,6 +496,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
         title: version.title,
         content: row.content,
         authorId: user.id,
+        via: provenanceOf(request),
         force: true,
       });
       changed(project.key);

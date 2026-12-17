@@ -24,6 +24,7 @@ export async function recordPageVersion(
     title: string;
     content: DocumentContent | unknown;
     authorId: string | null;
+    via?: string | null;
     force?: boolean;
   },
 ) {
@@ -37,7 +38,8 @@ export async function recordPageVersion(
   if (!input.force && latest) {
     if (latest.contentHash === hash && latest.title === input.title) return null;
     const sameAuthor = (latest.authorId ?? null) === (input.authorId ?? null);
-    if (sameAuthor && Date.now() - latest.createdAt.getTime() < COALESCE_WINDOW_MS) {
+    const sameVia = (latest.via ?? null) === (input.via ?? null);
+    if (sameAuthor && sameVia && Date.now() - latest.createdAt.getTime() < COALESCE_WINDOW_MS) {
       const [updated] = await db
         .update(pageVersions)
         .set({
@@ -59,6 +61,7 @@ export async function recordPageVersion(
       content: input.content as never,
       contentHash: hash,
       authorId: input.authorId,
+      via: input.via ?? null,
     })
     .returning({ id: pageVersions.id });
   const keep = await db

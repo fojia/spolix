@@ -5,6 +5,7 @@ import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/avatar.tsx';
 import { FormError } from '@/components/form.tsx';
+import { ProvenanceBadge } from '@/components/provenance-badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { api, uploadFile } from '@/lib/api.ts';
 import { useFormatters } from '@/lib/format.ts';
@@ -322,7 +323,10 @@ function History({ details, project }: { details: IssueDetails; project: Project
             >
               {fmt.ago(entry.createdAt)}
             </span>
-            <span>{line}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span>{line}</span>
+              {i === 0 && <ProvenanceBadge via={entry.via} />}
+            </span>
           </li>
         )),
       )}

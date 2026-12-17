@@ -25,6 +25,11 @@
     "en": "English",
     "ru": "Русский"
   },
+  "provenance": {
+    "mcp": "через MCP",
+    "mcpClient": "через MCP · {{client}}",
+    "agent": "через агента"
+  },
   "saved": "Сохранено",
   "palette": {
     "title": "Палитра команд",

@@ -297,6 +297,7 @@ export const pageVersionSummarySchema = z.object({
   title: z.string(),
   createdAt: z.string(),
   author: pageVersionAuthorSchema.nullable(),
+  via: z.string().nullable(),
 });
 export type PageVersionSummary = z.infer<typeof pageVersionSummarySchema>;
 export const pageVersionListSchema = z.object({ versions: z.array(pageVersionSummarySchema) });
@@ -429,6 +430,7 @@ export const activitySchema = z.object({
   id,
   actorId: id.nullable(),
   action: z.string(),
+  via: z.string().nullable(),
   payload: z.unknown(),
   createdAt: z.string(),
 });

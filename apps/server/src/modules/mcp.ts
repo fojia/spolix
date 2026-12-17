@@ -1,5 +1,5 @@
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { CLIENT_INFO_META_KEY, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { parseMarkdown } from '@app/editor-core';
 import type { DocumentContent } from '@app/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -16,6 +16,62 @@ import type { AuthContext } from '../lib/auth.ts';
 type Content = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const text = (value: string): Content => ({ content: [{ type: 'text', text: value }] });
 const failure = (value: string): Content => ({ content: [{ type: 'text', text: value }], isError: true });
+
+const MCP_CLIENT_TTL_MS = 24 * 60 * 60 * 1000;
+const MCP_CLIENT_CACHE_MAX = 500;
+const mcpClientNames = new Map<string, { name: string; expiresAt: number }>();
+
+const recordOf = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+function cleanMcpClientName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const cleaned = Array.from(value, (char) => {
+    const code = char.codePointAt(0)!;
+    return code < 32 || code === 127 ? ' ' : char;
+  })
+    .join('')
+    .trim()
+    .replace(/\s+/g, ' ');
+  return cleaned ? cleaned.slice(0, 60) : null;
+}
+
+function mcpClientNameFromBody(body: unknown): string | null {
+  for (const message of Array.isArray(body) ? body : [body]) {
+    const rpc = recordOf(message);
+    const params = recordOf(rpc?.params);
+    if (!params) continue;
+    if (rpc?.method === 'initialize') {
+      const name = cleanMcpClientName(recordOf(params.clientInfo)?.name);
+      if (name) return name;
+    }
+    const meta = recordOf(params._meta);
+    const name = cleanMcpClientName(recordOf(meta?.[CLIENT_INFO_META_KEY])?.name);
+    if (name) return name;
+  }
+  return null;
+}
+
+function rememberMcpClientName(key: string, name: string) {
+  const now = Date.now();
+  for (const [candidate, entry] of mcpClientNames)
+    if (entry.expiresAt <= now) mcpClientNames.delete(candidate);
+  if (!mcpClientNames.has(key) && mcpClientNames.size >= MCP_CLIENT_CACHE_MAX) {
+    const oldest = mcpClientNames.keys().next().value;
+    if (oldest) mcpClientNames.delete(oldest);
+  }
+  mcpClientNames.set(key, { name, expiresAt: now + MCP_CLIENT_TTL_MS });
+}
+
+function cachedMcpClientName(key: string): string | null {
+  const entry = mcpClientNames.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    mcpClientNames.delete(key);
+    return null;
+  }
+  return entry.name;
+}
 
 /**
  * Page exports render the title as a leading H1, so agents round-tripping a page naturally
@@ -909,7 +965,11 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     if (!request.auth) return reply.status(401).send({ error: { code: 'UNAUTHORIZED' } });
     const forwardHeaders: Record<string, string> = {};
     if (request.headers.authorization) forwardHeaders.authorization = request.headers.authorization;
-    forwardHeaders['x-spolix-mcp'] = '1';
+    const clientKey = `${request.auth.sessionId}\n${request.headers['user-agent'] ?? ''}`;
+    const reportedClient = mcpClientNameFromBody(request.body);
+    if (reportedClient) rememberMcpClientName(clientKey, reportedClient);
+    const mcpClient = reportedClient ?? cachedMcpClientName(clientKey);
+    forwardHeaders['x-spolix-mcp'] = mcpClient ? encodeURIComponent(mcpClient) : '1';
     if (request.headers.cookie) forwardHeaders.cookie = request.headers.cookie;
     // The SDK forwards `req.auth` into the handler context as `authInfo`; the `extra`
     // envelope shape is an internal contract of the SDK version pinned in package.json —

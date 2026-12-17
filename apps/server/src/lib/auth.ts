@@ -58,10 +58,19 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
  * the MCP server, 'agent' for tokens flagged as automation credentials, null for humans in the UI.
  * Informational only — the MCP header is advisory and not a security boundary.
  */
+function decodeMcpClient(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function provenanceOf(request: FastifyRequest): string | null {
   if (!request.auth) return null;
   const mcp = request.headers['x-spolix-mcp'];
-  if (typeof mcp === 'string' && mcp.length) return mcp === '1' ? 'mcp' : `mcp:${mcp.slice(0, 60)}`;
+  if (typeof mcp === 'string' && mcp.length)
+    return mcp === '1' ? 'mcp' : `mcp:${decodeMcpClient(mcp).slice(0, 60)}`;
   if (request.auth.via === 'token' && request.auth.tokenAgent) return 'agent';
   return null;
 }

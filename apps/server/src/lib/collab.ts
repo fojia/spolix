@@ -45,6 +45,7 @@ export type CollabContext = {
   owner: CollabOwner;
   /** Restore flows record versions explicitly instead of through the store hook. */
   skipPageVersion?: boolean;
+  via?: string | null;
 };
 
 type OwnerRow = {
@@ -116,6 +117,7 @@ export async function collabContext(
   app: FastifyInstance,
   auth: AuthContext,
   documentId: string,
+  via: string | null = null,
 ): Promise<CollabContext> {
   const resolved = await loadOwner(app, `${DOC_NAME_PREFIX}${documentId}`);
   if (!resolved) throw new AppError('NOT_FOUND');
@@ -124,6 +126,7 @@ export async function collabContext(
     sessionId: auth.sessionId,
     documentId: resolved.documentId,
     owner: resolved.owner,
+    via,
   };
 }
 
@@ -263,6 +266,7 @@ export function createCollabServer(app: FastifyInstance) {
               title: page.title,
               content,
               authorId: user.id,
+              via: context.via ?? null,
             });
         }
         return refs.addedUserIds;
