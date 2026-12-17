@@ -1,0 +1,29 @@
+.github/workflows/ci.yml
+  s_95edb1b2538d8e::t_5ea356ce9e8444 61-77
+CHANGELOG.md
+  s_95edb1b2538d8e::t_2423642faee5fa 13-14
+Dockerfile
+  s_95edb1b2538d8e::t_7f1beb5b424835 12
+deploy/helm/spolix/Chart.yaml
+  s_95edb1b2538d8e::t_fcc9429510a90b 5-6
+package.json
+  s_95edb1b2538d8e::t_5d2ab664524ca3 15
+scripts/check-dockerfile.mjs
+  s_95edb1b2538d8e::t_1639140a974018 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f4bb56a1ddaf8a98349384178409e5fd6986077",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
