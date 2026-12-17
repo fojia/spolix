@@ -1,0 +1,55 @@
+apps/server/drizzle/0027_page_version_via.sql
+  s_148ec5f8c333c5::t_d52e677f15a552 1
+apps/server/drizzle/meta/0027_snapshot.json
+  s_148ec5f8c333c5::t_f48686c2ebb9d5 1-3850
+apps/server/drizzle/meta/_journal.json
+  s_148ec5f8c333c5::t_c0d471613072d0 193-199
+apps/server/src/db/schema.ts
+  s_148ec5f8c333c5::t_98d3d318471e9e 528
+apps/server/src/lib/auth.ts
+  s_148ec5f8c333c5::t_8d461808d08fad 61-68,72-73
+apps/server/src/lib/collab.ts
+  s_148ec5f8c333c5::t_64c6f96389ccdb 48,120,129,269
+apps/server/src/lib/page-versions.ts
+  s_148ec5f8c333c5::t_88c2cdfbaca606 27,41-42,64
+apps/server/src/modules/mcp.ts
+  s_148ec5f8c333c5::t_d57c6160f9dc86 2,20-75,968-972
+apps/server/src/modules/pages.ts
+  s_148ec5f8c333c5::t_779cb39de2ad3d 37,56,67,189-196,280,395,419,442,479,482,499
+apps/server/test/mcp.test.ts
+  s_148ec5f8c333c5::t_d7aefff1e47123 577,581-583,620,623-695
+apps/server/test/page-versions.test.ts
+  s_148ec5f8c333c5::t_62a9c1c32708b1 81-104,153
+apps/web/src/components/provenance-badge.test.tsx
+  s_148ec5f8c333c5::t_cdffa16d797082 1-24
+apps/web/src/features/issues/issue-discussion.tsx
+  s_148ec5f8c333c5::t_41853aee84f581 8,326-329
+apps/web/src/features/pages/page-view.tsx
+  s_148ec5f8c333c5::t_bd7c9e84208e09 27,543-545
+packages/i18n/src/locales/en/common.json
+  s_148ec5f8c333c5::t_e812dd4eee457b 28-32
+packages/i18n/src/locales/en/pages.json
+  s_148ec5f8c333c5::t_f62120f03b9418 91
+packages/i18n/src/locales/ru/common.json
+  s_148ec5f8c333c5::t_fb1fd06dbc8a07 28-32
+packages/i18n/src/locales/ru/pages.json
+  s_148ec5f8c333c5::t_0e9b820c18a3cd 93
+packages/shared/src/domain.ts
+  s_148ec5f8c333c5::t_6eb408ca32108b 300,433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "283b9909435cb150efd17885584fded2e6e3a313",
+  "prompts": {},
+  "sessions": {
+    "s_148ec5f8c333c5": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "glow-money",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
