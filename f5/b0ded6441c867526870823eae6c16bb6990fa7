@@ -1,0 +1,21 @@
+apps/server/test/markdown.test.ts
+  s_95edb1b2538d8e::t_70d24d7a0b7002 212-279
+apps/server/test/mcp.test.ts
+  s_95edb1b2538d8e::t_3e40bd8fda784f 135-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5b0ded6441c867526870823eae6c16bb6990fa7",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
