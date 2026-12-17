@@ -1,0 +1,19 @@
+apps/server/test/mcp.test.ts
+  s_f781d387914fec::t_52b487d2193d22 580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10e64ad2320dd96328f6566c0343241e40a3fafe",
+  "prompts": {},
+  "sessions": {
+    "s_f781d387914fec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85d12b6-6abb-425d-8884-9bd655379fd0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
