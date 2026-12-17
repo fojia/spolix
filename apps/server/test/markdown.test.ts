@@ -209,6 +209,74 @@ describe('markdown endpoints', () => {
   });
 });
 
+it('includes sprints, labels, hierarchy, links and custom fields in snapshots', async () => {
+  const { admin } = await setupTeam(app);
+  await createProject(admin, 'WEB');
+  const sprint = await admin.ok('POST', '/projects/WEB/sprints', { goal: 'Ship it' });
+  const label = await admin.ok('POST', '/projects/WEB/labels', { name: 'Frontend', color: '#00ff00' });
+  const select = await admin.ok('POST', '/projects/WEB/fields', {
+    name: 'Severity',
+    type: 'select',
+    options: [{ name: 'Low' }, { name: 'High' }],
+  });
+  const multi = await admin.ok('POST', '/projects/WEB/fields', {
+    name: 'Tags',
+    type: 'multi_select',
+    options: [{ name: 'alpha' }, { name: 'beta' }],
+  });
+  const checkbox = await admin.ok('POST', '/projects/WEB/fields', { name: 'Regression', type: 'checkbox' });
+  const vendor = await admin.ok('POST', '/projects/WEB/fields', { name: 'Vendor', type: 'text' });
+
+  const parent = await admin.ok('POST', '/projects/WEB/issues', { title: 'Parent story' });
+  const blocker = await admin.ok('POST', '/projects/WEB/issues', { title: 'Blocker task' });
+  const project = await admin.ok('GET', '/projects/WEB');
+  const subtaskType = project.issueTypes.find((t: { level: string }) => t.level === 'subtask');
+  const child = await admin.ok('POST', '/projects/WEB/issues', {
+    title: 'Child task',
+    typeId: subtaskType.id,
+    parentId: parent.id,
+  });
+  await admin.ok('PATCH', `/issues/${parent.key}`, {
+    sprintId: sprint.id,
+    estimate: 5,
+    labelIds: [label.id],
+    customValues: {
+      [select.id]: select.options[1].id,
+      [multi.id]: [multi.options[0].id, multi.options[1].id],
+      [checkbox.id]: true,
+      [vendor.id]: 'Acme',
+    },
+  });
+  await admin.ok('POST', `/issues/${parent.key}/links`, { type: 'blocks', targetKey: blocker.key });
+
+  const response = await app.inject({
+    method: 'GET',
+    url: `/api/v1/issues/${parent.key}/markdown`,
+    headers: { cookie: admin.cookie },
+  });
+  expect(response.statusCode).toBe(200);
+  const markdown = response.body;
+  expect(markdown).toContain(`- Sprint: ${sprint.name}`);
+  expect(markdown).toContain('- Estimate: 5 points');
+  expect(markdown).toContain('- Labels: Frontend');
+  expect(markdown).toContain('- Severity: High');
+  expect(markdown).toContain('- Tags: alpha, beta');
+  expect(markdown).toContain('- Regression: yes');
+  expect(markdown).toContain('- Vendor: Acme');
+  expect(markdown).toContain('## Subtasks');
+  expect(markdown).toContain(`${child.key} — Child task`);
+  expect(markdown).toContain('## Linked issues');
+  expect(markdown).toContain(`${blocker.key} — Blocker task`);
+
+  // The child snapshot points back at its parent.
+  const childResponse = await app.inject({
+    method: 'GET',
+    url: `/api/v1/issues/${child.key}/markdown`,
+    headers: { cookie: admin.cookie },
+  });
+  expect(childResponse.body).toContain(`- Parent: ${parent.key} — Parent story`);
+});
+
 describe('markdown security and permissions', () => {
   it('strips script-protocol links from markdown input', async () => {
     const { admin } = await setupTeam(app);

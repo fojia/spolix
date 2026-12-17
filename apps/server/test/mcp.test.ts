@@ -132,6 +132,113 @@ describe('MCP endpoint', () => {
     expect((gotPage.body.result as { content: { text: string }[] }).content[0]!.text).toContain('Hello wiki');
   });
 
+  it('covers search, my issues, sprints, page updates and error enrichment', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const sprint = await admin.ok('POST', '/projects/WEB/sprints', {});
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+    const isError = (r: { body: { result?: unknown } }) => (r.body.result as { isError?: boolean }).isError;
+
+    await call(
+      ...tool('create_issue', {
+        projectKey: 'WEB',
+        title: 'Searchable umbrella',
+        assignee: 'admin@example.com',
+        sprintId: sprint.id,
+      }),
+    );
+
+    // search_issues humanizes results.
+    const found = await call(...tool('search_issues', { query: 'umbrella' }));
+    expect(isError(found)).toBeUndefined();
+    expect(textOf(found)).toContain('Searchable umbrella');
+    expect(textOf(found)).toContain('"status"');
+
+    // my_issues resolves the caller's assignments with readable names.
+    const mine = await call(...tool('my_issues', { scope: 'assigned' }));
+    expect(textOf(mine)).toContain('Searchable umbrella');
+    expect(textOf(mine)).not.toContain('"statusId": null');
+
+    // list_sprints returns project sprints.
+    const sprints = await call(...tool('list_sprints', { projectKey: 'WEB' }));
+    expect(textOf(sprints)).toContain(sprint.name);
+
+    // update_page replaces content and renames.
+    const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Old title' });
+    const updated = await call(
+      ...tool('update_page', { pageId: page.id, markdown: 'Fresh body', title: 'New title' }),
+    );
+    expect(isError(updated)).toBeUndefined();
+    const after = await admin.ok('GET', `/pages/${page.id}`);
+    expect(after.page.title).toBe('New title');
+    expect(JSON.stringify(after.document.content)).toContain('Fresh body');
+
+    // Error enrichment: unknown issue spells out the failure and hints at discovery.
+    const missing = await call(...tool('get_issue', { key: 'WEB-99' }));
+    expect(isError(missing)).toBe(true);
+    expect(textOf(missing)).toContain('NOT_FOUND');
+    expect(textOf(missing)).toContain('search_issues');
+
+    // Unknown assignee lists active members.
+    const badPerson = await call(
+      ...tool('create_issue', { projectKey: 'WEB', title: 'X', assignee: 'nobody@example.com' }),
+    );
+    expect(isError(badPerson)).toBe(true);
+    expect(textOf(badPerson)).toContain('member@example.com');
+
+    // Unknown type lists valid options.
+    const badType = await call(
+      ...tool('create_issue', { projectKey: 'WEB', title: 'X', type: 'Nonexistent' }),
+    );
+    expect(isError(badType)).toBe(true);
+    expect(textOf(badType)).toContain('Task');
+
+    // Subtask creation resolves parentKey through the parent issue.
+    const sub = await call(
+      ...tool('create_issue', {
+        projectKey: 'WEB',
+        title: 'Child work',
+        type: 'subtask',
+        parentKey: 'WEB-1',
+      }),
+    );
+    expect(isError(sub)).toBeUndefined();
+    const subDetails = await admin.ok('GET', `/issues/${JSON.parse(textOf(sub)).key}`);
+    expect(subDetails.issue.parentId).not.toBeNull();
+
+    // Tools surface failures instead of crashing: wrong project and page ids.
+    const noSprints = await call(...tool('list_sprints', { projectKey: 'NOPE' }));
+    expect(isError(noSprints)).toBe(true);
+    const missingId = '00000000-0000-0000-0000-000000000000';
+    const noPage = await call(...tool('get_page', { pageId: missingId }));
+    expect(isError(noPage)).toBe(true);
+    const noPageUpdate = await call(...tool('update_page', { pageId: missingId, markdown: 'x' }));
+    expect(isError(noPageUpdate)).toBe(true);
+    const noProjectPage = await call(...tool('create_page', { projectKey: 'NOPE', title: 'x' }));
+    expect(isError(noProjectPage)).toBe(true);
+
+    // update_issue without fields is a clear no-op error.
+    const noop = await call(...tool('update_issue', { key: 'WEB-1' }));
+    expect(isError(noop)).toBe(true);
+    expect(textOf(noop).toLowerCase()).toContain('nothing');
+
+    // Invalid markdown input is a validation error, not a crash.
+    const deep = Array.from({ length: 100 }, (_, i) => '  '.repeat(i) + '- x').join('\n');
+    const bomb = await call(...tool('add_comment', { key: 'WEB-1', markdown: deep }));
+    expect(isError(bomb)).toBe(true);
+    expect(textOf(bomb)).toContain('nesting');
+
+    // Server-side validation errors forward details: deep nesting rejected by the document endpoint.
+    const bombDesc = await call(...tool('set_issue_description', { key: 'WEB-1', markdown: deep }));
+    expect(isError(bombDesc)).toBe(true);
+    expect(textOf(bombDesc)).toContain('VALIDATION_ERROR');
+    expect(textOf(bombDesc)).toContain('details');
+
+    void member;
+  });
+
   it('requires authentication', async () => {
     const response = await app.inject({
       method: 'POST',
