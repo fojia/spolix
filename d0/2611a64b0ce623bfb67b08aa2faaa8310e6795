@@ -1,0 +1,49 @@
+CHANGELOG.md
+  s_95edb1b2538d8e::t_8e91aef68bda92 20-27
+MCP.md
+  s_95edb1b2538d8e::t_0ffac24e56f797 125-130
+apps/server/src/lib/doc-schema.ts
+  s_521d729431cf19::t_4e807793c92eaf 8-25,30
+apps/server/src/lib/markdown.ts
+  s_95edb1b2538d8e::t_68ec21afd2c85e 1,5,38-49,206,209,242-244,254-256,266,278
+apps/server/src/modules/issues.ts
+  s_95edb1b2538d8e::t_3075bc5f0658f0 46,405
+apps/server/src/modules/mcp.ts
+  s_95edb1b2538d8e::t_9ce1a5dfe3ea78 36-38,40-53,86-92,96-172,205-212,245-252,319-324,355,404,450,454
+apps/server/src/modules/pages.ts
+  s_95edb1b2538d8e::t_0cc67152d1e959 33-34,369,380
+apps/server/test/markdown.test.ts
+  s_95edb1b2538d8e::t_baf079dabb07e1 318-405
+apps/server/test/mcp.test.ts
+  s_95edb1b2538d8e::t_fa82b7e8767b1c 38,77-82,85-86,171-202
+packages/editor-core/src/escape.ts
+  s_95edb1b2538d8e::t_b0cca1abc254a7 1-12
+packages/editor-core/src/index.ts
+  s_95edb1b2538d8e::t_904d9cc1a3c326 9
+packages/editor-core/src/nodes.ts
+  s_95edb1b2538d8e::t_9ebf9d36108c64 2,41,85,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d02611a64b0ce623bfb67b08aa2faaa8310e6795",
+  "prompts": {},
+  "sessions": {
+    "s_521d729431cf19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "093efa61-d786-4749-8199-1caf6ae52413",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    },
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
