@@ -307,4 +307,86 @@ describe('MCP endpoint', () => {
     });
     expect(JSON.stringify(list.json())).not.toContain('Escalation attempt');
   });
+
+  it('rejects unknown tool arguments instead of silently dropping them', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    // Agents guess parameter names (labels is the classic example). An unknown key must fail
+    // loudly — otherwise the agent believes the issue was labeled when nothing was applied.
+    const result = await call(
+      ...tool('create_issue', { projectKey: 'WEB', title: 'X', labels: ['frontend'] }),
+    );
+    const body = result.body as {
+      result?: { isError?: boolean; content: { text: string }[] };
+      error?: { message: string };
+    };
+    const text = body.result?.content?.[0]?.text ?? body.error?.message ?? '';
+    const failed = body.error !== undefined || body.result?.isError === true;
+    expect(failed).toBe(true);
+    expect(text).toContain('labels');
+    const probe = await admin.call('GET', '/issues/WEB-1');
+    expect(probe.status).toBe(404);
+  });
+
+  it('unassigns an issue with assignee null', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+
+    await call(
+      ...tool('create_issue', { projectKey: 'WEB', title: 'Assignable', assignee: 'member@example.com' }),
+    );
+    let details = await admin.ok('GET', '/issues/WEB-1');
+    expect(details.issue.assigneeId).not.toBeNull();
+
+    const unassigned = await call(...tool('update_issue', { key: 'WEB-1', assignee: null }));
+    expect((unassigned.body.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(textOf(unassigned)).not.toContain('member@example.com');
+    details = await admin.ok('GET', '/issues/WEB-1');
+    expect(details.issue.assigneeId).toBeNull();
+  });
+
+  it('strips a repeated title heading from page markdown and keeps round-trips stable', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+    const isError = (r: { body: { result?: unknown } }) => (r.body.result as { isError?: boolean }).isError;
+
+    // Agents naturally repeat the title as a leading H1; stored only once, the export shows it once.
+    const page = await call(
+      ...tool('create_page', {
+        projectKey: 'WEB',
+        title: 'Release process',
+        markdown: '# Release process\n\n## Steps\n\n1. Tag it',
+      }),
+    );
+    expect(isError(page)).toBeUndefined();
+    const pageId = (JSON.parse(textOf(page)) as { id: string }).id;
+    const first = await call(...tool('get_page', { pageId }));
+    const exported = textOf(first);
+    expect(exported.match(/# Release process/g)).toHaveLength(1);
+    expect(exported).toContain('## Steps');
+
+    // A leading H1 that does NOT match the title is real content and must survive.
+    const other = await call(
+      ...tool('create_page', {
+        projectKey: 'WEB',
+        title: 'Glossary',
+        markdown: '# Terms used in the project\n\nSome body',
+      }),
+    );
+    const otherId = (JSON.parse(textOf(other)) as { id: string }).id;
+    const otherExport = textOf(await call(...tool('get_page', { pageId: otherId })));
+    expect(otherExport).toContain('# Terms used in the project');
+
+    // Round-trip: feeding the export back into update_page must not grow another heading.
+    await call(...tool('update_page', { pageId, markdown: exported }));
+    const second = textOf(await call(...tool('get_page', { pageId })));
+    expect(second).toBe(exported);
+  });
 });

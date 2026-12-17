@@ -17,6 +17,19 @@ type Content = { content: { type: 'text'; text: string }[]; isError?: boolean };
 const text = (value: string): Content => ({ content: [{ type: 'text', text: value }] });
 const failure = (value: string): Content => ({ content: [{ type: 'text', text: value }], isError: true });
 
+/**
+ * Page exports render the title as a leading H1, so agents round-tripping a page naturally
+ * send the title back as the first heading — duplicating it on every write. Strip a leading
+ * H1 when it matches the page title exactly.
+ */
+const stripTitleHeading = (markdown: string, title: string): string => {
+  const match = markdown.match(/^#\s+([^\n]*?)\s*\n/);
+  if (match && match[1]?.trim() === title.trim()) {
+    return markdown.slice(match[0].length).replace(/^\n+/, '');
+  }
+  return markdown;
+};
+
 export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
   const injectAs = async (
     auth: AuthContext,
@@ -180,7 +193,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       {
         description:
           "Projects the user can access, with keys, names and the user's role. Start here to discover project keys.",
-        inputSchema: z.object({}),
+        inputSchema: z.strictObject({}),
       },
       async () => {
         try {
@@ -196,7 +209,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'search_issues',
       {
         description: 'Full-text search over issues (and pages) the user can access',
-        inputSchema: z.object({
+        inputSchema: z.strictObject({
           query: z.string().describe('Search text; matches titles, keys and description words by prefix'),
         }),
       },
@@ -221,7 +234,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       {
         description:
           'Full issue snapshot as Markdown: properties, description, subtasks, links and comments. Read this before working on an issue.',
-        inputSchema: z.object({ key: z.string().describe('Issue key, e.g. NIM-42') }),
+        inputSchema: z.strictObject({ key: z.string().describe('Issue key, e.g. NIM-42') }),
       },
       async ({ key }) => {
         try {
@@ -236,7 +249,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'my_issues',
       {
         description: 'Issues assigned to or reported by the current user across projects',
-        inputSchema: z.object({
+        inputSchema: z.strictObject({
           scope: z.enum(['assigned', 'reported', 'watching']).default('assigned'),
         }),
       },
@@ -260,7 +273,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'list_sprints',
       {
         description: 'Sprints of a project with their state',
-        inputSchema: z.object({ projectKey }),
+        inputSchema: z.strictObject({ projectKey }),
       },
       async ({ projectKey: key }) => {
         try {
@@ -276,7 +289,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'get_page',
       {
         description: 'Wiki page as Markdown (title as H1 followed by the content)',
-        inputSchema: z.object({ pageId: z.string().uuid() }),
+        inputSchema: z.strictObject({ pageId: z.string().uuid() }),
       },
       async ({ pageId }) => {
         try {
@@ -292,8 +305,9 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     server.registerTool(
       'create_issue',
       {
-        description: 'Create an issue. Returns the created issue JSON including its key.',
-        inputSchema: z.object({
+        description:
+          'Create an issue. Returns the created issue JSON including its key. In Markdown text, reference other issues as plain keys (e.g. WEB-1) — they become backlinks automatically; wiki-link brackets are not supported.',
+        inputSchema: z.strictObject({
           projectKey,
           title: z.string(),
           type: z
@@ -363,12 +377,16 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'update_issue',
       {
         description: 'Update issue fields. Status and type are given by name; assignee by email or name.',
-        inputSchema: z.object({
+        inputSchema: z.strictObject({
           key: z.string(),
           title: z.string().optional(),
           status: z.string().optional().describe('Status name, e.g. "In Progress" or "Done"'),
           priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
-          assignee: z.string().optional().describe('Assignee email or exact display name'),
+          assignee: z
+            .string()
+            .nullable()
+            .optional()
+            .describe('Assignee email or exact display name; null to unassign'),
           estimate: z.number().int().nullable().optional(),
           dueDate: z.string().nullable().optional().describe('YYYY-MM-DD or null to clear'),
           sprintId: z.string().nullable().optional(),
@@ -396,7 +414,9 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
             ...(input.title && { title: input.title }),
             ...(statusId && { statusId }),
             ...(input.priority && { priority: input.priority }),
-            ...(input.assignee && { assigneeId: await resolvePerson(details, input.assignee) }),
+            ...(input.assignee !== undefined && {
+              assigneeId: input.assignee === null ? null : await resolvePerson(details, input.assignee),
+            }),
             ...(input.estimate !== undefined && { estimate: input.estimate }),
             ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
             ...(input.sprintId !== undefined && { sprintId: input.sprintId }),
@@ -412,7 +432,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'set_issue_description',
       {
         description: 'Replace the issue description with new Markdown content',
-        inputSchema: z.object({ key: z.string(), markdown: z.string() }),
+        inputSchema: z.strictObject({ key: z.string(), markdown: z.string() }),
       },
       async ({ key, markdown }) => {
         try {
@@ -438,8 +458,8 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       'add_comment',
       {
         description:
-          'Add a comment to an issue. Use it to report progress, results and links to pull requests.',
-        inputSchema: z.object({
+          'Add a comment to an issue. Use it to report progress, results and links to pull requests. Reference issues as plain keys (WEB-1) and people as @name.',
+        inputSchema: z.strictObject({
           key: z.string(),
           markdown: z.string().describe('Comment body in Markdown'),
           internal: z.boolean().optional().describe('Internal comments are hidden from guests'),
@@ -461,8 +481,9 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     server.registerTool(
       'create_page',
       {
-        description: 'Create a wiki page with optional Markdown content',
-        inputSchema: z.object({
+        description:
+          'Create a wiki page with optional Markdown content. Do not repeat the title as a top-level heading in the markdown — the page title is stored separately and rendered automatically.',
+        inputSchema: z.strictObject({
           projectKey,
           title: z.string(),
           parentId: z.string().uuid().optional().describe('Parent page id for nesting'),
@@ -489,7 +510,10 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
               `/pages/${page.id}`,
             );
             const version = details.document.version;
-            await json(auth, headers, 'PUT', `/pages/${page.id}/document`, { markdown, version });
+            await json(auth, headers, 'PUT', `/pages/${page.id}/document`, {
+              markdown: stripTitleHeading(markdown, title),
+              version,
+            });
           }
           return text(JSON.stringify(page, null, 2));
         } catch (error) {
@@ -501,8 +525,9 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     server.registerTool(
       'update_page',
       {
-        description: 'Replace wiki page content with new Markdown, optionally renaming it',
-        inputSchema: z.object({
+        description:
+          'Replace wiki page content with new Markdown, optionally renaming it. Do not repeat the page title as a top-level heading in the markdown — it is stored separately and rendered automatically.',
+        inputSchema: z.strictObject({
           pageId: z.string().uuid(),
           markdown: z.string(),
           title: z.string().optional(),
@@ -511,14 +536,17 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       async ({ pageId, markdown, title }) => {
         try {
           if (title) await json(auth, headers, 'PATCH', `/pages/${pageId}`, { title });
-          const details = await json<{ document: { version: number } }>(
+          const details = await json<{ page: { title: string }; document: { version: number } }>(
             auth,
             headers,
             'GET',
             `/pages/${pageId}`,
           );
           const version = details.document.version;
-          await json(auth, headers, 'PUT', `/pages/${pageId}/document`, { markdown, version });
+          await json(auth, headers, 'PUT', `/pages/${pageId}/document`, {
+            markdown: stripTitleHeading(markdown, title ?? details.page.title),
+            version,
+          });
           return text(`Page ${pageId} updated.`);
         } catch (error) {
           return failure((error as Error).message);

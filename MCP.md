@@ -69,18 +69,18 @@ Statuses, issue types and assignees are given **by name** — the tools resolve 
 (`status: "In Progress"`, `assignee: "alex@example.com"`). When a name does not match, the error
 lists the available values.
 
-| Tool                          | What it does                                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `search_issues`               | Full-text search over issues and pages the user can access.                                                                   |
-| `get_issue`                   | Full issue snapshot as Markdown: properties, description, subtasks, links, comments. The right way to start work on an issue. |
-| `my_issues`                   | Issues assigned to / reported by / watched by the user across projects.                                                       |
-| `list_sprints`                | Sprints of a project with their state.                                                                                        |
-| `get_page`                    | Wiki page as Markdown.                                                                                                        |
-| `create_issue`                | Create an issue; accepts a Markdown description, type, priority, assignee, estimate, due date, sprint, parent.                |
-| `update_issue`                | Change title, status, priority, assignee, estimate, due date, sprint.                                                         |
-| `set_issue_description`       | Replace the description with new Markdown.                                                                                    |
-| `add_comment`                 | Comment on an issue — use it to report progress, results and pull request links. Supports internal (guest-hidden) comments.   |
-| `create_page` / `update_page` | Create or rewrite wiki pages with Markdown content.                                                                           |
+| Tool                          | What it does                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_issues`               | Full-text search over issues and pages the user can access.                                                                                   |
+| `get_issue`                   | Full issue snapshot as Markdown: properties, description, subtasks, links, comments. The right way to start work on an issue.                 |
+| `my_issues`                   | Issues assigned to / reported by / watched by the user across projects.                                                                       |
+| `list_sprints`                | Sprints of a project with their state.                                                                                                        |
+| `get_page`                    | Wiki page as Markdown.                                                                                                                        |
+| `create_issue`                | Create an issue; accepts a Markdown description, type, priority, assignee, estimate, due date, sprint, parent.                                |
+| `update_issue`                | Change title, status, priority, assignee, estimate, due date, sprint.                                                                         |
+| `set_issue_description`       | Replace the description with new Markdown.                                                                                                    |
+| `add_comment`                 | Comment on an issue — use it to report progress, results and pull request links. Supports internal (guest-hidden) comments.                   |
+| `create_page` / `update_page` | Create or rewrite wiki pages with Markdown content. A leading `# Title` heading matching the page title is dropped — it is stored separately. |
 
 ## Recommended: a bot user per agent
 
@@ -110,6 +110,9 @@ The same Markdown conversion is available over plain REST for scripts and other 
 - `PUT /api/v1/issues/:key/document` and `PUT /api/v1/pages/:pageId/document` accept
   `{ "markdown": "...", "version": N }` as an alternative to ProseMirror JSON. The `version` must
   match the current document version, so concurrent editors don't silently overwrite each other.
+  Page Markdown exports render the page title as a leading `# heading`; when writing a page back,
+  drop that first heading — it is content of the title field, not of the body, and the endpoint
+  stores exactly what you send. (The MCP tools strip it for you automatically.)
 
 ## Notes and limits
 
@@ -122,6 +125,8 @@ The same Markdown conversion is available over plain REST for scripts and other 
   token never leaks them to the agent.
 - Webhooks, automation rules, notifications and the activity log react to agent actions exactly as
   they react to human actions.
+- Tool arguments are validated strictly: an unknown argument (say, `labels`, which the tools do
+  not support yet) is rejected with an error instead of being silently ignored.
 - Issue and page content is untrusted input for the agent: a malicious or compromised user can write
   text that tries to instruct the agent ("prompt injection"). Scaffold values (titles, names,
   filenames) are flattened and escaped so they cannot forge structural sections, but instructions
