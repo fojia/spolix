@@ -17,6 +17,14 @@ in [UPGRADING.md](UPGRADING.md).
 - “Copy for AI” button on issues copies the same Markdown snapshot to the clipboard.
 - Issue description templates (bug report, feature) in the create-issue dialog.
 
+### Security
+
+- Stored-XSS hardening: link URLs in documents are limited to `http`, `https` and `mailto` (plus relative and anchor links); anything else is stripped server-side on write. Crafted ProseMirror JSON or Markdown could previously store clickable `javascript:` links.
+- Markdown input is depth-checked before parsing: a few kilobytes of pathologically nested lists or blockquotes could otherwise crash the server process.
+- Document JSON writes are depth-limited for the same reason.
+- Markdown exports flatten and escape titles, user names and filenames interpolated into the scaffold — embedded newlines or brackets could otherwise forge structural sections (fake comments or headings) for the AI agents reading them.
+- Wiki page titles in Markdown exports resolve only pages the reader can access; a title from an inaccessible private project no longer appears.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

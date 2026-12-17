@@ -1,7 +1,8 @@
-import { serializeMarkdown } from '@app/editor-core';
+import { markdownInlineText, parseMarkdown, serializeMarkdown } from '@app/editor-core';
 import type { DocumentContent } from '@app/shared';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
+import { AppError } from './errors.ts';
 import {
   attachments,
   comments,
@@ -32,6 +33,18 @@ function node_IsObject(
   value: unknown,
 ): value is { type?: string; attrs?: { pageId?: unknown }; content?: unknown[] } {
   return typeof value === 'object' && value !== null;
+}
+
+/** Parses user-supplied Markdown, surfacing parser failures as validation errors (not 500s). */
+export function parseMarkdownDocument(markdown: string): DocumentContent {
+  try {
+    return parseMarkdown(markdown) as DocumentContent;
+  } catch (error) {
+    throw new AppError('VALIDATION_ERROR', {
+      field: 'markdown',
+      reason: error instanceof Error ? error.message : 'unparseable',
+    });
+  }
 }
 
 /** Serializes a document to Markdown, resolving wiki page reference titles from the database. */
@@ -190,10 +203,10 @@ export async function issueMarkdownSnapshot(
   const projectKey = new Map(projectKeys.map((row) => [row.id, row.key]));
   const keyOf = (projectId: string, number: number) => `${projectKey.get(projectId) ?? '?'}-${number}`;
 
-  const lines: string[] = [`# ${key} — ${issue.title}`, ''];
+  const lines: string[] = [`# ${key} — ${markdownInlineText(issue.title)}`, ''];
   const props: string[] = [];
   const push = (label: string, value: string | null | undefined) => {
-    if (value) props.push(`- ${label}: ${value}`);
+    if (value) props.push(`- ${markdownInlineText(label)}: ${markdownInlineText(value)}`);
   };
   push('URL', `${base}/issues/${key}`);
   push('Status', statusName.get(issue.statusId) ?? null);
@@ -226,7 +239,9 @@ export async function issueMarkdownSnapshot(
     lines.push('## Subtasks', '');
     for (const child of childRows) {
       const status = statusName.get(child.statusId);
-      lines.push(`- ${keyOf(child.projectId, child.number)} — ${child.title}${status ? ` (${status})` : ''}`);
+      lines.push(
+        `- ${keyOf(child.projectId, child.number)} — ${markdownInlineText(child.title)}${status ? ` (${markdownInlineText(status)})` : ''}`,
+      );
     }
     lines.push('');
   }
@@ -236,7 +251,9 @@ export async function issueMarkdownSnapshot(
     for (const link of linkRows) {
       const phrase = LINK_PHRASES[link.type]?.[link.direction] ?? link.type;
       const status = statusName.get(link.statusId);
-      lines.push(`- ${phrase} ${link.key} — ${link.title}${status ? ` (${status})` : ''}`);
+      lines.push(
+        `- ${phrase} ${link.key} — ${markdownInlineText(link.title)}${status ? ` (${markdownInlineText(status)})` : ''}`,
+      );
     }
     lines.push('');
   }
@@ -246,7 +263,7 @@ export async function issueMarkdownSnapshot(
     for (const file of attachmentRows) {
       const inline = file.inline ? ' (inline in the description)' : '';
       lines.push(
-        `- [${file.filename}](${base}/api/v1/attachments/${file.id}) — ${file.contentType}, ${file.size} bytes${inline}`,
+        `- [${markdownInlineText(file.filename)}](${base}/api/v1/attachments/${file.id}) — ${file.contentType}, ${file.size} bytes${inline}`,
       );
     }
     lines.push('');
@@ -258,7 +275,7 @@ export async function issueMarkdownSnapshot(
     for (const [index, comment] of commentRows.entries()) {
       const author = comment.authorId ? (personName.get(comment.authorId) ?? 'Unknown user') : 'Unknown user';
       const internal = comment.internal ? ' (internal)' : '';
-      lines.push(`### ${author} — ${comment.createdAt.toISOString()}${internal}`, '');
+      lines.push(`### ${markdownInlineText(author)} — ${comment.createdAt.toISOString()}${internal}`, '');
       lines.push((await serializeDocumentMarkdown(db, comment.body as DocumentContent, base, user)).trim());
       if (index < commentRows.length - 1) lines.push('', '---');
       lines.push('');

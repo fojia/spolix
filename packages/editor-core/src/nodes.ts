@@ -1,4 +1,5 @@
 import { Node } from '@tiptap/core';
+import { markdownInlineText } from './escape.ts';
 import { markdownContext } from './markdown-context.ts';
 
 /**
@@ -37,7 +38,7 @@ export const imageNode = Node.create({
     const id = node.attrs?.attachmentId;
     if (!id) return '';
     const alt = node.attrs?.alt ?? 'image';
-    return `![${alt}](${markdownContext.origin}/api/v1/attachments/${id})`;
+    return `![${markdownInlineText(alt)}](${markdownContext.origin}/api/v1/attachments/${id})`;
   },
 
   parseMarkdown(token: { href?: string; text?: string }) {
@@ -81,7 +82,7 @@ export const pageRefNode = Node.create({
     const pageId = node.attrs?.pageId;
     if (!pageId) return '';
     const title = markdownContext.resolvePageTitle(pageId) ?? 'page';
-    return `[${title}](${markdownContext.origin}/wiki/${pageId})`;
+    return `[${markdownInlineText(title)}](${markdownContext.origin}/wiki/${pageId})`;
   },
 
   renderHTML({ node }) {
@@ -121,7 +122,7 @@ export const taskRefNode = Node.create({
   renderMarkdown(node: { attrs?: { issueKey?: string } }) {
     const key = node.attrs?.issueKey;
     if (!key) return '';
-    return `[${key}](${markdownContext.origin}/issues/${key})`;
+    return `[${markdownInlineText(key)}](${markdownContext.origin}/issues/${key})`;
   },
   parseHTML() {
     return [{ tag: 'div[data-task-ref]' }];

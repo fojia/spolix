@@ -1,4 +1,3 @@
-import { parseMarkdown } from '@app/editor-core';
 import {
   type DocumentContent,
   documentSchema,
@@ -31,7 +30,8 @@ import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
 import { parseDocContent } from '../lib/doc-schema.ts';
 import { documentDerived, EMPTY_DOC } from '../lib/documents.ts';
 import { AppError } from '../lib/errors.ts';
-import { serializeDocumentMarkdown } from '../lib/markdown.ts';
+import { markdownInlineText } from '@app/editor-core';
+import { parseMarkdownDocument, serializeDocumentMarkdown } from '../lib/markdown.ts';
 import { backlinksOfDocument } from '../lib/notify.ts';
 import { accessibleProjectsCondition, lockProject, requireProject } from '../lib/project-access.ts';
 import { recordPageVersion } from '../lib/page-versions.ts';
@@ -366,7 +366,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
     const body = (
       await serializeDocumentMarkdown(app.db, doc!.content as DocumentContent, app.config.APP_URL, user)
     ).trim();
-    const markdown = `# ${page.title}\n\n${body ? `${body}\n` : ''}`;
+    const markdown = `# ${markdownInlineText(page.title)}\n\n${body ? `${body}\n` : ''}`;
     return reply.type('text/markdown; charset=utf-8').send(markdown);
   });
 
@@ -377,7 +377,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
       const page = await loadPage(request, request.params.pageId);
       await requireProject(request, { id: page.projectId }, 'issues.write');
       const { content, markdown, version } = request.body;
-      const resolved = content ?? (parseMarkdown(markdown!) as DocumentContent);
+      const resolved = content ?? parseMarkdownDocument(markdown!);
       const row = await replaceDocumentContent(
         app,
         await collabContext(app, request.auth!, page.documentId),

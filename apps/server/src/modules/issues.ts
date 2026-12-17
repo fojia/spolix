@@ -1,4 +1,3 @@
-import { parseMarkdown } from '@app/editor-core';
 import {
   activitySchema,
   bulkDeleteInputSchema,
@@ -44,7 +43,7 @@ import {
 import { recordActivity } from '../lib/activity.ts';
 import { requireAuth } from '../lib/auth.ts';
 import { loadFieldValues } from '../lib/custom-fields.ts';
-import { issueMarkdownSnapshot } from '../lib/markdown.ts';
+import { issueMarkdownSnapshot, parseMarkdownDocument } from '../lib/markdown.ts';
 import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
 import { parseDocContent } from '../lib/doc-schema.ts';
 import { toCommentDto, toIssueDto, type IssueRecord } from '../lib/dto.ts';
@@ -403,7 +402,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       const access = await requireIssue(request, request.params.issueKey, 'issues.write');
       const { issue } = access;
       const { content, markdown, version } = request.body;
-      const resolved = content ?? (parseMarkdown(markdown!) as DocumentContent);
+      const resolved = content ?? parseMarkdownDocument(markdown!);
       const [owner] = await app.db
         .select({ documentId: issues.documentId })
         .from(issues)

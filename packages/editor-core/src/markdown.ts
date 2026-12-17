@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { MarkdownManager } from '@tiptap/markdown';
+import { markdownInlineText } from './escape.ts';
 import { markdownContext } from './markdown-context.ts';
 import { customNodes } from './nodes.ts';
 import { docSchema, mentionNode, starterKit } from './schema.ts';
@@ -18,7 +19,7 @@ function createManager() {
       starterKit,
       mentionNode.extend({
         renderMarkdown(node) {
-          return `@${node.attrs?.label ?? node.attrs?.id ?? 'mention'}`;
+          return `@${markdownInlineText(String(node.attrs?.label ?? node.attrs?.id ?? 'mention'))}`;
         },
       }),
       TaskList,
@@ -101,9 +102,48 @@ export function sanitizeLinkProtocols(doc: JSONContent): JSONContent {
   return doc;
 }
 
+// Nested lists indent ~2-4 spaces per level, so 40 spaces still allows a depth of 10-20 —
+// far beyond real-world documents, while costing the parser nothing.
+const MAX_INDENT_SPACES = 40;
+const MAX_BLOCKQUOTE_DEPTH = 16;
+
+/**
+ * Rejects pathologically nested input before it reaches the parser: block parsing is
+ * recursive with superlinear memory/time, and a few kilobytes of deeply indented lists
+ * can exhaust the process heap (a few hundred levels already crash with RangeError).
+ * Fenced code is deliberately NOT exempt — fence detection in a line scan can never
+ * perfectly match CommonMark's rules (info strings, interrupting paragraphs), and any
+ * desync is a bypass. Lines inside real code fences virtually never indent 40+ spaces;
+ * when they do, the error message tells the author exactly what to change.
+ */
+function assertNestingDepth(markdown: string): void {
+  for (const line of markdown.split('\n')) {
+    const trimmed = line.trimStart();
+    if (!trimmed) continue;
+    // A tab indents like 4 spaces.
+    const indent = line.match(/^[ \t]+/)?.[0].replace(/\t/g, '    ').length ?? 0;
+    if (indent > MAX_INDENT_SPACES) {
+      throw new Error(`Markdown nesting too deep: lines indented more than ${MAX_INDENT_SPACES} spaces`);
+    }
+    const quoteDepth = (trimmed.match(/^(\s*>\s*)+/)?.[0].match(/>/g) ?? []).length;
+    if (quoteDepth > MAX_BLOCKQUOTE_DEPTH) {
+      throw new Error(`Markdown nesting too deep: more than ${MAX_BLOCKQUOTE_DEPTH} nested blockquotes`);
+    }
+  }
+}
+
 /** Parses Markdown into editor JSON. Remote images become plain links; unknown HTML is never raw HTML. */
 export function parseMarkdown(markdown: string): JSONContent {
-  return sanitizeLinkProtocols(normalizeInlineTopLevel(createManager().parse(markdown) as JSONContent));
+  assertNestingDepth(markdown);
+  try {
+    return sanitizeLinkProtocols(normalizeInlineTopLevel(createManager().parse(markdown) as JSONContent));
+  } catch (error) {
+    // Parser failures (including stack overflows the depth pre-scan did not catch)
+    // must surface as input errors, not crashes.
+    throw new Error(`Invalid markdown: ${error instanceof Error ? error.message : 'unparseable'}`, {
+      cause: error,
+    });
+  }
 }
 
 /** Splits off the leading top-level H1 as the page title; returns the remaining document. */

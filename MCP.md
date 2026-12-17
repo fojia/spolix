@@ -122,3 +122,9 @@ The same Markdown conversion is available over plain REST for scripts and other 
   token never leaks them to the agent.
 - Webhooks, automation rules, notifications and the activity log react to agent actions exactly as
   they react to human actions.
+- Issue and page content is untrusted input for the agent: a malicious or compromised user can write
+  text that tries to instruct the agent ("prompt injection"). Scaffold values (titles, names,
+  filenames) are flattened and escaped so they cannot forge structural sections, but instructions
+  inside descriptions and comments are indistinguishable from legitimate text — prefer read-scoped
+  tokens for agents that only report, and keep write tokens on bot users with access limited to the
+  projects the agent actually works in.

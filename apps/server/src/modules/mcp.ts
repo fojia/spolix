@@ -33,10 +33,24 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     });
     const body = response.body;
     if (response.statusCode >= 300) {
-      let message = `${method} ${path} → ${response.statusCode}`;
+      // REST errors carry a machine code (the web UI translates it) and sometimes details;
+      // agents need everything spelled out — forward all of it plus the failing path.
+      let message = `${method} ${path} failed (${response.statusCode})`;
       try {
-        const parsed = JSON.parse(body) as { error?: { code?: string; message?: string } };
-        message = parsed.error?.message ?? parsed.error?.code ?? message;
+        const parsed = JSON.parse(body) as {
+          error?: { code?: string; message?: string; details?: unknown };
+        };
+        const code = parsed.error?.code;
+        if (code) message = `${message}: ${code}`;
+        if (parsed.error?.message) message = `${message} — ${parsed.error.message}`;
+        if (parsed.error?.details)
+          message = `${message} — details: ${JSON.stringify(parsed.error.details).slice(0, 500)}`;
+        if (code === 'NOT_FOUND' && !parsed.error?.message) {
+          message = `${message}. Check the key/id spelling; use list_projects or search_issues to discover what exists.`;
+        }
+        if (code === 'VERSION_CONFLICT') {
+          message = `${message}. The document changed since you read it: re-read the current version and retry.`;
+        }
       } catch {
         if (body) message = `${message}: ${body.slice(0, 300)}`;
       }
@@ -69,8 +83,91 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
   const resolvePerson = async (details: ProjectDetails, emailOrName: string) => {
     const q = emailOrName.toLowerCase();
     const person = details.people.find((p) => p.email.toLowerCase() === q || p.name.toLowerCase() === q);
-    if (!person) throw new Error(`No person "${emailOrName}" in this project`);
+    if (!person) {
+      const names = details.people
+        .filter((p) => p.isActive)
+        .map((p) => p.email)
+        .join(', ');
+      throw new Error(`No person "${emailOrName}" in this project. Active members: ${names}`);
+    }
     return person.id;
+  };
+
+  type IssueLike = {
+    key?: string;
+    title?: string;
+    statusId?: string | null;
+    typeId?: string | null;
+    assigneeId?: string | null;
+    sprintId?: string | null;
+    projectKey?: string;
+    [k: string]: unknown;
+  };
+
+  /**
+   * Raw REST payloads expose status/type/assignee as opaque uuids an agent cannot read.
+   * Replace them with display names, keeping the ids under `<field>Id` for reference.
+   */
+  const humanizeIssue = (issue: IssueLike, details: ProjectDetails): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...issue };
+    const status = details.statuses.find((s) => s.id === issue.statusId);
+    if (status) out.status = status.name;
+    const type = details.issueTypes.find((t) => t.id === issue.typeId);
+    if (type) out.type = type.name;
+    if (issue.assigneeId) {
+      const person = details.people.find((p) => p.id === issue.assigneeId);
+      if (person) out.assignee = person.email;
+    }
+    if (issue.reporterId) {
+      const reporter = details.people.find((p) => p.id === issue.reporterId);
+      if (reporter) out.reporter = reporter.email;
+    }
+    if (issue.sprintId) {
+      const sprint = details.sprints.find((s) => s.id === issue.sprintId);
+      if (sprint) out.sprint = sprint.name;
+    }
+    // Internals the agent never acts on: ids it already has readable forms of, and ordering noise.
+    for (const noise of [
+      'id',
+      'projectId',
+      'number',
+      'rank',
+      'parentId',
+      'typeId',
+      'statusId',
+      'assigneeId',
+      'reporterId',
+      'sprintId',
+      'labelIds',
+    ]) {
+      delete out[noise];
+    }
+    return out;
+  };
+
+  const humanizeIssues = async (
+    auth: AuthContext,
+    headers: Record<string, string>,
+    issues: IssueLike[],
+  ): Promise<Record<string, unknown>[]> => {
+    const byProject = new Map<string, ProjectDetails>();
+    for (const issue of issues) {
+      const key = (issue.projectKey ?? (issue.key as string | undefined)?.split('-')[0]) as
+        string | undefined;
+      if (key && !byProject.has(key)) {
+        try {
+          byProject.set(key, await projectDetails(auth, headers, key));
+        } catch {
+          // leave rows of inaccessible projects raw rather than failing the whole list
+        }
+      }
+    }
+    return issues.map((issue) => {
+      const key = (issue.projectKey ?? (issue.key as string | undefined)?.split('-')[0]) as
+        string | undefined;
+      const details = key ? byProject.get(key) : undefined;
+      return details ? humanizeIssue(issue, details) : issue;
+    });
   };
 
   const serverFactory = (auth: AuthContext, headers: Record<string, string>) => () => {
@@ -105,8 +202,14 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       },
       async ({ query }) => {
         try {
-          const result = await json(auth, headers, 'GET', `/search?q=${encodeURIComponent(query)}`);
-          return text(JSON.stringify(result, null, 2));
+          const result = await json<{ issues: IssueLike[]; pages: unknown[]; projects: unknown[] }>(
+            auth,
+            headers,
+            'GET',
+            `/search?q=${encodeURIComponent(query)}`,
+          );
+          const issues = await humanizeIssues(auth, headers, result.issues ?? []);
+          return text(JSON.stringify({ ...result, issues }, null, 2));
         } catch (error) {
           return failure((error as Error).message);
         }
@@ -139,8 +242,14 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       },
       async ({ scope }) => {
         try {
-          const result = await json(auth, headers, 'GET', `/my/issues?scope=${scope}`);
-          return text(JSON.stringify(result, null, 2));
+          const result = await json<{ issues: IssueLike[] }>(
+            auth,
+            headers,
+            'GET',
+            `/me/issues?scope=${scope}`,
+          );
+          const issues = await humanizeIssues(auth, headers, result.issues);
+          return text(JSON.stringify({ issues }, null, 2));
         } catch (error) {
           return failure((error as Error).message);
         }
@@ -207,7 +316,12 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
           if (input.type) {
             const q = input.type.toLowerCase();
             typeId = details.issueTypes.find((t) => t.name.toLowerCase() === q || t.level === q)?.id;
-            if (!typeId) throw new Error(`No issue type "${input.type}" in project ${input.projectKey}`);
+            if (!typeId) {
+              const names = details.issueTypes.map((t) => `${t.name} (${t.level})`).join(', ');
+              throw new Error(
+                `No issue type "${input.type}" in project ${input.projectKey}. Available: ${names}`,
+              );
+            }
           }
           let parentId: string | undefined;
           if (input.parentKey) {
@@ -238,7 +352,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
               }),
             },
           );
-          return text(JSON.stringify(created, null, 2));
+          return text(JSON.stringify(humanizeIssue(created as IssueLike, details), null, 2));
         } catch (error) {
           return failure((error as Error).message);
         }
@@ -287,7 +401,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
             ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
             ...(input.sprintId !== undefined && { sprintId: input.sprintId }),
           });
-          return text(JSON.stringify(updated, null, 2));
+          return text(JSON.stringify(humanizeIssue(updated as IssueLike, details), null, 2));
         } catch (error) {
           return failure((error as Error).message);
         }
@@ -333,11 +447,11 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       },
       async ({ key, markdown, internal }) => {
         try {
-          const created = await json(auth, headers, 'POST', `/issues/${encodeURIComponent(key)}/comments`, {
+          await json(auth, headers, 'POST', `/issues/${encodeURIComponent(key)}/comments`, {
             body: parseMarkdown(markdown) as DocumentContent,
             ...(internal !== undefined && { internal }),
           });
-          return text(JSON.stringify(created, null, 2));
+          return text(`Comment added to ${key}${internal ? ' (internal, hidden from guests)' : ''}.`);
         } catch (error) {
           return failure((error as Error).message);
         }

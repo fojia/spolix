@@ -35,7 +35,7 @@ const tool = (name: string, args: object) => ['tools/call', { name, arguments: a
 
 describe('MCP endpoint', () => {
   it('serves the issue workflow over JSON-RPC', async () => {
-    const { admin, member } = await setupTeam(app);
+    const { admin } = await setupTeam(app);
     await createProject(admin, 'WEB');
     const call = rpc(admin.cookie);
 
@@ -74,10 +74,16 @@ describe('MCP endpoint', () => {
       }),
     );
     const createdText = (created.body.result as { content: { text: string }[] }).content[0]!.text;
-    const issue = JSON.parse(createdText) as { key: string; priority: string; assigneeId: string };
+    const issue = JSON.parse(createdText) as {
+      key: string;
+      priority: string;
+      assignee: string;
+      type: string;
+    };
     expect(issue.key).toBe('WEB-1');
     expect(issue.priority).toBe('high');
-    expect(issue.assigneeId).toBe(member.id);
+    expect(issue.assignee).toBe('member@example.com');
+    expect(issue.type).toBe('Task');
 
     const projects = await call(...tool('list_projects', {}));
     const projectsText = (projects.body.result as { content: { text: string }[] }).content[0]!.text;
@@ -161,5 +167,37 @@ describe('MCP endpoint', () => {
 
     const got = await read('tools/call', { name: 'get_issue', arguments: { key: 'WEB-1' } });
     expect((got.body.result as { content: { text: string }[] }).content[0]!.text).toContain('Readable');
+  });
+
+  it('rejects crafted write-tool calls from read-scoped tokens', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const token = await admin.ok('POST', '/auth/tokens', { name: 'reader', scope: 'read' });
+    // The tool is not registered for read tokens, so even a correctly named call must fail
+    // before reaching the REST layer — and no issue may appear.
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: {
+        authorization: `Bearer ${token.token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      payload: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'create_issue', arguments: { projectKey: 'WEB', title: 'Escalation attempt' } },
+      },
+    });
+    const body = sse(response.body) as { result?: { isError?: boolean }; error?: object };
+    const failed = body.error !== undefined || body.result?.isError === true;
+    expect(failed).toBe(true);
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/projects/WEB/issues',
+      headers: { authorization: `Bearer ${token.token}` },
+    });
+    expect(JSON.stringify(list.json())).not.toContain('Escalation attempt');
   });
 });
