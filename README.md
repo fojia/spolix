@@ -8,6 +8,7 @@
 
 Plan work on a Kanban board or in Scrum sprints, write issues like documents and keep the team's
 knowledge in a wiki next to the tasks — on your own server. No SaaS, no telemetry, no per-seat pricing.
+And with a built-in MCP server, your AI agents work in the tracker right next to the team.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/screenshots/board-dark.png" />
@@ -28,6 +29,8 @@ https://github.com/user-attachments/assets/cfa77d74-38c9-4bc5-b77d-595076a6ebaa
   points and epics only when the team needs them.
 - **Yours to run.** One Docker image plus PostgreSQL, installed in a few minutes. Your data never
   leaves your server; the only outbound request is an optional daily update check.
+- **Friendly to AI agents.** Claude Code, Cursor, Devin and other agents read and update issues and
+  the wiki over MCP — each under its own revocable token, with the same permissions as a user.
 - **Free and open source** under the AGPL-3.0 license.
 
 ## Features
