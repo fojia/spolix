@@ -833,6 +833,9 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
             title: issues.title,
             projectKey: projects.key,
             statusId: issues.statusId,
+            typeId: issues.typeId,
+            assigneeId: issues.assigneeId,
+            priority: issues.priority,
           })
           .from(issues)
           .innerJoin(projects, eq(projects.id, issues.projectId))

@@ -47,25 +47,30 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     const body = response.body;
     if (response.statusCode >= 300) {
       // REST errors carry a machine code (the web UI translates it) and sometimes details;
-      // agents need everything spelled out — forward all of it plus the failing path.
-      let message = `${method} ${path} failed (${response.statusCode})`;
+      // agents need everything spelled out — the meaningful part first, the wire noise last.
+      const technical = `${method} ${path} → ${response.statusCode}`;
+      let message = `${technical} failed`;
       try {
         const parsed = JSON.parse(body) as {
           error?: { code?: string; message?: string; details?: unknown };
         };
         const code = parsed.error?.code;
-        if (code) message = `${message}: ${code}`;
-        if (parsed.error?.message) message = `${message} — ${parsed.error.message}`;
+        const parts: string[] = [];
+        if (code) parts.push(code);
+        if (parsed.error?.message) parts.push(parsed.error.message);
         if (parsed.error?.details)
-          message = `${message} — details: ${JSON.stringify(parsed.error.details).slice(0, 500)}`;
+          parts.push(`details: ${JSON.stringify(parsed.error.details).slice(0, 500)}`);
         if (code === 'NOT_FOUND' && !parsed.error?.message) {
-          message = `${message}. Check the key/id spelling; use list_projects or search_issues to discover what exists.`;
+          parts.push(
+            'Check the key/id spelling; use list_projects or search_issues to discover what exists.',
+          );
         }
         if (code === 'VERSION_CONFLICT') {
-          message = `${message}. The document changed since you read it: re-read the current version and retry.`;
+          parts.push('The document changed since you read it: re-read the current version and retry.');
         }
+        if (parts.length) message = `${parts.join(' — ')} (${technical})`;
       } catch {
-        if (body) message = `${message}: ${body.slice(0, 300)}`;
+        if (body) message = `${technical} failed: ${body.slice(0, 300)}`;
       }
       throw new Error(message);
     }
@@ -89,6 +94,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
   type ProjectDetails = {
     statuses: { id: string; name: string; category: string }[];
     issueTypes: { id: string; name: string; level: string }[];
+    labels: { id: string; name: string; color: string }[];
     people: { id: string; name: string; email: string; isActive: boolean }[];
     sprints: { id: string; name: string; state: string; goal: string | null }[];
   };
@@ -104,6 +110,53 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       throw new Error(`No person "${emailOrName}" in this project. Active members: ${names}`);
     }
     return person.id;
+  };
+
+  const resolveStatusId = (details: ProjectDetails, name: string, project: string) => {
+    const q = name.toLowerCase();
+    const statusId = details.statuses.find((s) => s.name.toLowerCase() === q)?.id;
+    if (!statusId) {
+      const names = details.statuses.map((s) => s.name).join(', ');
+      throw new Error(`No status "${name}" in project ${project}. Available: ${names}`);
+    }
+    return statusId;
+  };
+
+  const resolveTypeId = (details: ProjectDetails, nameOrLevel: string, project: string) => {
+    const q = nameOrLevel.toLowerCase();
+    const typeId = details.issueTypes.find((t) => t.name.toLowerCase() === q || t.level === q)?.id;
+    if (!typeId) {
+      const names = details.issueTypes.map((t) => `${t.name} (${t.level})`).join(', ');
+      throw new Error(`No issue type "${nameOrLevel}" in project ${project}. Available: ${names}`);
+    }
+    return typeId;
+  };
+
+  /** Sprints by id or exact name (case-insensitive), preferring not-yet-closed ones on name collisions. */
+  const resolveSprint = (details: ProjectDetails, nameOrId: string) => {
+    const byId = details.sprints.find((s) => s.id === nameOrId);
+    if (byId) return byId;
+    const q = nameOrId.toLowerCase();
+    const matches = details.sprints.filter((s) => s.name.toLowerCase() === q);
+    const sprint = matches.find((s) => s.state !== 'closed') ?? matches[0];
+    if (!sprint) {
+      const names = details.sprints.map((s) => `${s.name} (${s.state})`).join(', ') || 'none yet';
+      throw new Error(`No sprint "${nameOrId}" in this project. Available: ${names}`);
+    }
+    return sprint;
+  };
+
+  const resolveLabelIds = (details: ProjectDetails, names: string[]) => {
+    return names.map((name) => {
+      const q = name.toLowerCase();
+      const label = details.labels.find((l) => l.name.toLowerCase() === q);
+      if (!label) {
+        const available =
+          details.labels.map((l) => l.name).join(', ') || 'none — create labels in project settings first';
+        throw new Error(`No label "${name}" in this project. Available: ${available}`);
+      }
+      return label.id;
+    });
   };
 
   type IssueLike = {
@@ -138,6 +191,12 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     if (issue.sprintId) {
       const sprint = details.sprints.find((s) => s.id === issue.sprintId);
       if (sprint) out.sprint = sprint.name;
+    }
+    if (Array.isArray(issue.labelIds) && issue.labelIds.length) {
+      const names = issue.labelIds
+        .map((labelId) => details.labels.find((l) => l.id === labelId)?.name)
+        .filter(Boolean);
+      if (names.length) out.labels = names;
     }
     // Internals the agent never acts on: ids it already has readable forms of, and ordering noise.
     for (const noise of [
@@ -300,6 +359,189 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     );
 
+    server.registerTool(
+      'list_issues',
+      {
+        description:
+          "List issues of a project with optional filters — the way to browse a backlog, a sprint or someone's work when you are not searching for specific text. Returns board order by default.",
+        inputSchema: z.strictObject({
+          projectKey,
+          status: z
+            .union([z.string(), z.array(z.string()).max(10)])
+            .optional()
+            .describe('Status name or list of names, e.g. "In Progress" or ["To Do", "In Progress"]'),
+          type: z.string().optional().describe('Issue type name or level (epic/standard/subtask)'),
+          assignee: z
+            .string()
+            .optional()
+            .describe('Assignee email or exact display name; "unassigned" for issues without one'),
+          sprint: z
+            .string()
+            .optional()
+            .describe(
+              'Sprint name or id; "@active" for the active sprint, "backlog" for issues not in any sprint',
+            ),
+          label: z.string().optional().describe('Label name'),
+          parentKey: z.string().optional().describe('Only direct children of this issue key'),
+          text: z.string().optional().describe('Word(s) contained in the title or description'),
+          sort: z
+            .enum(['rank', 'createdAt', 'updatedAt', 'priority', 'dueDate', 'title'])
+            .optional()
+            .describe('Sort field; default rank (board order)'),
+          sortDir: z.enum(['asc', 'desc']).optional().describe('Default asc, except updatedAt default desc'),
+        }),
+      },
+      async (input) => {
+        try {
+          const details = await projectDetails(auth, headers, input.projectKey);
+          const conditions: { field: string; op: string; value?: unknown }[] = [];
+          if (input.status) {
+            const names = Array.isArray(input.status) ? input.status : [input.status];
+            const ids = names.map((name) => resolveStatusId(details, name, input.projectKey));
+            conditions.push({ field: 'status', op: 'in', value: ids });
+          }
+          if (input.type) {
+            conditions.push({
+              field: 'type',
+              op: 'eq',
+              value: resolveTypeId(details, input.type, input.projectKey),
+            });
+          }
+          if (input.assignee) {
+            if (input.assignee.toLowerCase() === 'unassigned') {
+              conditions.push({ field: 'assignee', op: 'isEmpty' });
+            } else {
+              conditions.push({
+                field: 'assignee',
+                op: 'eq',
+                value: await resolvePerson(details, input.assignee),
+              });
+            }
+          }
+          if (input.sprint) {
+            if (input.sprint.toLowerCase() === 'backlog') {
+              conditions.push({ field: 'sprint', op: 'isEmpty' });
+            } else if (input.sprint === '@active') {
+              conditions.push({ field: 'sprint', op: 'eq', value: '@active' });
+            } else {
+              conditions.push({ field: 'sprint', op: 'eq', value: resolveSprint(details, input.sprint).id });
+            }
+          }
+          if (input.label) {
+            const [labelId] = resolveLabelIds(details, [input.label]);
+            conditions.push({ field: 'label', op: 'eq', value: labelId });
+          }
+          if (input.parentKey) {
+            const parent = await json<{ issue: { id: string } }>(
+              auth,
+              headers,
+              'GET',
+              `/issues/${encodeURIComponent(input.parentKey)}`,
+            );
+            conditions.push({ field: 'parent', op: 'eq', value: parent.issue.id });
+          }
+          if (input.text) {
+            conditions.push({ field: 'text', op: 'contains', value: input.text });
+          }
+          const sortField = input.sort ?? 'rank';
+          const sortDir = input.sortDir ?? (input.sort === 'updatedAt' ? 'desc' : 'asc');
+          const result = await json<{ issues: IssueLike[]; truncated: boolean }>(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(input.projectKey)}/views/run`,
+            {
+              query: {
+                ...(conditions.length && {
+                  filter: conditions.length === 1 ? conditions[0] : { and: conditions },
+                }),
+                sort: [{ field: sortField, dir: sortDir }],
+              },
+            },
+          );
+          const issues = await humanizeIssues(auth, headers, result.issues ?? []);
+          const payload: Record<string, unknown> = { issues };
+          if (result.truncated) {
+            payload.truncated = true;
+            payload.note = 'Result is truncated — narrow the filters to see the rest.';
+          }
+          return text(JSON.stringify(payload, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'list_pages',
+      {
+        description: 'Wiki pages of a project as a flat list with parent ids — the wiki tree for discovery.',
+        inputSchema: z.strictObject({ projectKey }),
+      },
+      async ({ projectKey: key }) => {
+        try {
+          const result = await json<{
+            pages: {
+              id: string;
+              title: string;
+              parentId: string | null;
+              icon: string | null;
+              position: number;
+              updatedAt: string;
+            }[];
+          }>(auth, headers, 'GET', `/projects/${encodeURIComponent(key)}/pages`);
+          const pages = (result.pages ?? [])
+            .sort((a, b) => a.position - b.position)
+            .map(({ id, title, parentId, icon, updatedAt }) => ({ id, title, parentId, icon, updatedAt }));
+          return text(JSON.stringify({ pages }, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'get_project',
+      {
+        description:
+          'Project context an agent needs upfront: valid statuses, issue types, labels, members and sprints. Read this before creating or updating many issues in a project.',
+        inputSchema: z.strictObject({ projectKey }),
+      },
+      async ({ projectKey: key }) => {
+        try {
+          const details = await projectDetails(auth, headers, key);
+          const project = (
+            details as unknown as { project?: { key: string; name: string; features?: unknown } }
+          ).project;
+          return text(
+            JSON.stringify(
+              {
+                key,
+                name: project?.name,
+                features: project?.features,
+                statuses: details.statuses.map((s) => ({ name: s.name, category: s.category })),
+                issueTypes: details.issueTypes.map((t) => ({ name: t.name, level: t.level })),
+                labels: details.labels.map((l) => ({ name: l.name, color: l.color })),
+                members: details.people
+                  .filter((p) => p.isActive)
+                  .map((p) => ({ name: p.name, email: p.email })),
+                sprints: details.sprints.map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  state: s.state,
+                  goal: s.goal,
+                })),
+              },
+              null,
+              2,
+            ),
+          );
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
     if (readOnly) return server;
 
     server.registerTool(
@@ -318,25 +560,16 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
           assignee: z.string().optional().describe('Assignee email or exact display name'),
           estimate: z.number().int().optional(),
           dueDate: z.string().optional().describe('YYYY-MM-DD'),
-          sprintId: z.string().optional(),
+          sprintId: z.string().optional().describe('Sprint id or exact sprint name'),
           parentKey: z.string().optional().describe('Parent issue key for subtasks/stories'),
+          labels: z.array(z.string()).max(20).optional().describe('Label names — the full set to apply'),
           descriptionMarkdown: z.string().optional().describe('Issue description in Markdown'),
         }),
       },
       async (input) => {
         try {
           const details = await projectDetails(auth, headers, input.projectKey);
-          let typeId: string | undefined;
-          if (input.type) {
-            const q = input.type.toLowerCase();
-            typeId = details.issueTypes.find((t) => t.name.toLowerCase() === q || t.level === q)?.id;
-            if (!typeId) {
-              const names = details.issueTypes.map((t) => `${t.name} (${t.level})`).join(', ');
-              throw new Error(
-                `No issue type "${input.type}" in project ${input.projectKey}. Available: ${names}`,
-              );
-            }
-          }
+          const typeId = input.type ? resolveTypeId(details, input.type, input.projectKey) : undefined;
           let parentId: string | undefined;
           if (input.parentKey) {
             const parent = await json<{ issue: { id: string } }>(
@@ -359,8 +592,9 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
               ...(input.assignee && { assigneeId: await resolvePerson(details, input.assignee) }),
               ...(input.estimate != null && { estimate: input.estimate }),
               ...(input.dueDate && { dueDate: input.dueDate }),
-              ...(input.sprintId && { sprintId: input.sprintId }),
+              ...(input.sprintId && { sprintId: resolveSprint(details, input.sprintId).id }),
               ...(parentId && { parentId }),
+              ...(input.labels && { labelIds: resolveLabelIds(details, input.labels) }),
               ...(input.descriptionMarkdown && {
                 content: parseMarkdown(input.descriptionMarkdown) as DocumentContent,
               }),
@@ -389,7 +623,12 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
             .describe('Assignee email or exact display name; null to unassign'),
           estimate: z.number().int().nullable().optional(),
           dueDate: z.string().nullable().optional().describe('YYYY-MM-DD or null to clear'),
-          sprintId: z.string().nullable().optional(),
+          sprintId: z.string().nullable().optional().describe('Sprint id or exact name; null to clear'),
+          labels: z
+            .array(z.string())
+            .max(20)
+            .optional()
+            .describe('Label names — replaces the full set; pass [] to clear all labels'),
         }),
       },
       async (input) => {
@@ -401,15 +640,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
           }
           const project = input.key.split('-')[0]!;
           const details = await projectDetails(auth, headers, project);
-          let statusId: string | undefined;
-          if (input.status) {
-            const q = input.status.toLowerCase();
-            statusId = details.statuses.find((s) => s.name.toLowerCase() === q)?.id;
-            if (!statusId) {
-              const names = details.statuses.map((s) => s.name).join(', ');
-              throw new Error(`No status "${input.status}" in project ${project}. Available: ${names}`);
-            }
-          }
+          const statusId = input.status ? resolveStatusId(details, input.status, project) : undefined;
           const updated = await json(auth, headers, 'PATCH', `/issues/${encodeURIComponent(input.key)}`, {
             ...(input.title && { title: input.title }),
             ...(statusId && { statusId }),
@@ -419,7 +650,10 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
             }),
             ...(input.estimate !== undefined && { estimate: input.estimate }),
             ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
-            ...(input.sprintId !== undefined && { sprintId: input.sprintId }),
+            ...(input.sprintId !== undefined && {
+              sprintId: input.sprintId === null ? null : resolveSprint(details, input.sprintId).id,
+            }),
+            ...(input.labels !== undefined && { labelIds: resolveLabelIds(details, input.labels) }),
           });
           return text(JSON.stringify(humanizeIssue(updated as IssueLike, details), null, 2));
         } catch (error) {
@@ -548,6 +782,108 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
             version,
           });
           return text(`Page ${pageId} updated.`);
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    const sprintParam = z.string().describe('Sprint id or exact name');
+
+    server.registerTool(
+      'create_sprint',
+      {
+        description:
+          'Create a sprint in a project. The sprint starts in the planned state; use start_sprint to activate it.',
+        inputSchema: z.strictObject({
+          projectKey,
+          name: z.string().optional().describe('Default: auto-numbered "Sprint N"'),
+          goal: z.string().optional(),
+        }),
+      },
+      async (input) => {
+        try {
+          const created = await json(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(input.projectKey)}/sprints`,
+            {
+              ...(input.name && { name: input.name }),
+              ...(input.goal && { goal: input.goal }),
+            },
+          );
+          return text(JSON.stringify(created, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'start_sprint',
+      {
+        description:
+          'Start a planned sprint. Dates default to today and today + 14 days; only one sprint per project can be active.',
+        inputSchema: z.strictObject({
+          projectKey,
+          sprint: sprintParam,
+          startDate: z.string().optional().describe('YYYY-MM-DD, default today'),
+          endDate: z.string().optional().describe('YYYY-MM-DD, default start + 14 days'),
+        }),
+      },
+      async (input) => {
+        try {
+          const details = await projectDetails(auth, headers, input.projectKey);
+          const sprint = resolveSprint(details, input.sprint);
+          const startDate = input.startDate ?? new Date().toISOString().slice(0, 10);
+          const endDate =
+            input.endDate ??
+            new Date(Date.parse(startDate) + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const started = await json(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(input.projectKey)}/sprints/${sprint.id}/start`,
+            { startDate, endDate },
+          );
+          return text(JSON.stringify(started, null, 2));
+        } catch (error) {
+          return failure((error as Error).message);
+        }
+      },
+    );
+
+    server.registerTool(
+      'complete_sprint',
+      {
+        description:
+          'Complete the sprint: done issues stay, open issues move to the backlog or a chosen planned sprint. Returns the sprint with its completion report.',
+        inputSchema: z.strictObject({
+          projectKey,
+          sprint: sprintParam,
+          moveOpenIssuesTo: z
+            .string()
+            .optional()
+            .describe('"backlog" (default) or the name/id of a planned sprint receiving unfinished issues'),
+        }),
+      },
+      async (input) => {
+        try {
+          const details = await projectDetails(auth, headers, input.projectKey);
+          const sprint = resolveSprint(details, input.sprint);
+          let moveTo: string = 'backlog';
+          if (input.moveOpenIssuesTo && input.moveOpenIssuesTo.toLowerCase() !== 'backlog') {
+            moveTo = resolveSprint(details, input.moveOpenIssuesTo).id;
+          }
+          const completed = await json(
+            auth,
+            headers,
+            'POST',
+            `/projects/${encodeURIComponent(input.projectKey)}/sprints/${sprint.id}/complete`,
+            { moveOpenIssuesTo: moveTo },
+          );
+          return text(JSON.stringify(completed, null, 2));
         } catch (error) {
           return failure((error as Error).message);
         }

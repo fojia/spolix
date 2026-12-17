@@ -65,22 +65,30 @@ parse it themselves.
 
 ## Tool reference
 
-Statuses, issue types and assignees are given **by name** — the tools resolve them internally
-(`status: "In Progress"`, `assignee: "alex@example.com"`). When a name does not match, the error
-lists the available values.
+Statuses, issue types, labels, assignees and sprints are given **by name** — the tools resolve them
+internally (`status: "In Progress"`, `assignee: "alex@example.com"`, `sprint: "Sprint 4"`). When a
+name does not match, the error lists the available values. `get_project` returns everything valid
+in one call, which makes a good first step in an unfamiliar project.
 
-| Tool                          | What it does                                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search_issues`               | Full-text search over issues and pages the user can access.                                                                                   |
-| `get_issue`                   | Full issue snapshot as Markdown: properties, description, subtasks, links, comments. The right way to start work on an issue.                 |
-| `my_issues`                   | Issues assigned to / reported by / watched by the user across projects.                                                                       |
-| `list_sprints`                | Sprints of a project with their state.                                                                                                        |
-| `get_page`                    | Wiki page as Markdown.                                                                                                                        |
-| `create_issue`                | Create an issue; accepts a Markdown description, type, priority, assignee, estimate, due date, sprint, parent.                                |
-| `update_issue`                | Change title, status, priority, assignee, estimate, due date, sprint.                                                                         |
-| `set_issue_description`       | Replace the description with new Markdown.                                                                                                    |
-| `add_comment`                 | Comment on an issue — use it to report progress, results and pull request links. Supports internal (guest-hidden) comments.                   |
-| `create_page` / `update_page` | Create or rewrite wiki pages with Markdown content. A leading `# Title` heading matching the page title is dropped — it is stored separately. |
+| Tool                          | What it does                                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_projects`               | Projects the user can access. Start here to discover project keys.                                                                      |
+| `get_project`                 | Project context upfront: valid statuses, types, labels, members, sprints. Read before mass-creating or updating issues.                 |
+| `list_issues`                 | Browse and filter project issues — by status, type, assignee (`unassigned` works), sprint (`@active`, `backlog`), label, parent, text.  |
+| `search_issues`               | Full-text search over issues and pages the user can access.                                                                             |
+| `get_issue`                   | Full issue snapshot as Markdown: properties, description, subtasks, links, comments. The right way to start work on an issue.           |
+| `my_issues`                   | Issues assigned to / reported by / watched by the user across projects.                                                                 |
+| `list_sprints`                | Sprints of a project with their state.                                                                                                  |
+| `list_pages`                  | Wiki pages of a project as a flat list with parent ids.                                                                                 |
+| `get_page`                    | Wiki page as Markdown.                                                                                                                  |
+| `create_issue`                | Create an issue; accepts a Markdown description, type, priority, assignee, estimate, due date, sprint, parent, labels.                  |
+| `update_issue`                | Change title, status, priority, assignee (null unassigns), estimate, due date, sprint, labels (replaces the set).                       |
+| `set_issue_description`       | Replace the description with new Markdown.                                                                                              |
+| `add_comment`                 | Comment on an issue — use it to report progress, results and pull request links. Supports internal (guest-hidden) comments.             |
+| `create_page` / `update_page` | Create or rewrite wiki pages with Markdown content. A leading `# Title` heading matching the page title is dropped — stored separately. |
+| `create_sprint`               | Create a sprint with optional goal.                                                                                                     |
+| `start_sprint`                | Start a planned sprint; dates default to today and today + 14 days.                                                                     |
+| `complete_sprint`             | Complete a sprint, moving open issues to the backlog or a chosen planned sprint; returns the completion report.                         |
 
 ## Recommended: a bot user per agent
 
@@ -125,8 +133,8 @@ The same Markdown conversion is available over plain REST for scripts and other 
   token never leaks them to the agent.
 - Webhooks, automation rules, notifications and the activity log react to agent actions exactly as
   they react to human actions.
-- Tool arguments are validated strictly: an unknown argument (say, `labels`, which the tools do
-  not support yet) is rejected with an error instead of being silently ignored.
+- Tool arguments are validated strictly: an unknown argument is rejected with an error instead of
+  being silently ignored — an agent never believes it set something the tool does not support.
 - Issue and page content is untrusted input for the agent: a malicious or compromised user can write
   text that tries to instruct the agent ("prompt injection"). Scaffold values (titles, names,
   filenames) are flattened and escaped so they cannot forge structural sections, but instructions

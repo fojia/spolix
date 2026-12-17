@@ -690,7 +690,18 @@ export const setWatchInputSchema = z.object({ watched: z.boolean() });
 // ---------- Search & misc ----------
 
 export const searchResultSchema = z.object({
-  issues: z.array(z.object({ id, key: z.string(), title: z.string(), projectKey: z.string(), statusId: id })),
+  issues: z.array(
+    z.object({
+      id,
+      key: z.string(),
+      title: z.string(),
+      projectKey: z.string(),
+      statusId: id,
+      typeId: id,
+      assigneeId: id.nullable(),
+      priority: z.enum(PRIORITIES),
+    }),
+  ),
   projects: z.array(z.object({ id, key: z.string(), name: z.string() })),
   pages: z
     .array(

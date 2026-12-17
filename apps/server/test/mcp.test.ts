@@ -389,4 +389,177 @@ describe('MCP endpoint', () => {
     const second = textOf(await call(...tool('get_page', { pageId })));
     expect(second).toBe(exported);
   });
+
+  it('lists issues with filters through the view engine', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+    const isError = (r: { body: { result?: unknown } }) => (r.body.result as { isError?: boolean }).isError;
+    const keysOf = (r: { body: { result?: unknown } }) =>
+      (JSON.parse(textOf(r)) as { issues: { key: string }[] }).issues.map((i) => i.key);
+
+    await admin.ok('POST', '/projects/WEB/labels', { name: 'frontend', color: '#3b82f6' });
+    const sprint = await admin.ok('POST', '/projects/WEB/sprints', { name: 'Sprint 1' });
+    await call(...tool('create_issue', { projectKey: 'WEB', title: 'Alpha epic', type: 'Epic' }));
+    await call(
+      ...tool('create_issue', {
+        projectKey: 'WEB',
+        title: 'Beta story',
+        assignee: 'member@example.com',
+        labels: ['frontend'],
+        sprintId: sprint.id,
+        parentKey: 'WEB-1',
+        type: 'Story',
+      }),
+    );
+    await call(...tool('create_issue', { projectKey: 'WEB', title: 'Gamma unlabeled' }));
+
+    // No filters enumerates everything in the project.
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB' })))).toEqual([
+      'WEB-1',
+      'WEB-2',
+      'WEB-3',
+    ]);
+
+    // Combined filters: status list + unassigned.
+    const filtered = await call(
+      ...tool('list_issues', { projectKey: 'WEB', status: ['To Do'], assignee: 'unassigned' }),
+    );
+    expect(keysOf(filtered)).toEqual(['WEB-1', 'WEB-3']);
+
+    // Assignee by email, label by name, sprint by name, text contains.
+    expect(
+      keysOf(await call(...tool('list_issues', { projectKey: 'WEB', assignee: 'member@example.com' }))),
+    ).toEqual(['WEB-2']);
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB', label: 'frontend' })))).toEqual([
+      'WEB-2',
+    ]);
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB', sprint: 'Sprint 1' })))).toEqual([
+      'WEB-2',
+    ]);
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB', sprint: 'backlog' })))).toEqual([
+      'WEB-1',
+      'WEB-3',
+    ]);
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB', text: 'beta' })))).toEqual([
+      'WEB-2',
+    ]);
+    expect(keysOf(await call(...tool('list_issues', { projectKey: 'WEB', parentKey: 'WEB-1' })))).toEqual([
+      'WEB-2',
+    ]);
+
+    // Filter errors spell out valid values.
+    const badLabel = await call(...tool('list_issues', { projectKey: 'WEB', label: 'nope' }));
+    expect(isError(badLabel)).toBe(true);
+    expect(textOf(badLabel)).toContain('frontend');
+    const badSprint = await call(...tool('list_issues', { projectKey: 'WEB', sprint: 'nope' }));
+    expect(isError(badSprint)).toBe(true);
+    expect(textOf(badSprint)).toContain('Sprint 1');
+  });
+
+  it('manages labels, sprints and project context', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+    const isError = (r: { body: { result?: unknown } }) => (r.body.result as { isError?: boolean }).isError;
+
+    await admin.ok('POST', '/projects/WEB/labels', { name: 'ui', color: '#8b5cf6' });
+
+    // Labels apply by name on create and are humanized back to names.
+    const created = await call(
+      ...tool('create_issue', { projectKey: 'WEB', title: 'Labeled', labels: ['ui'] }),
+    );
+    expect(isError(created)).toBeUndefined();
+    expect(textOf(created)).toContain('"ui"');
+    let details = await admin.ok('GET', '/issues/WEB-1');
+    expect(details.issue.labelIds).toHaveLength(1);
+
+    // Update replaces the set; empty array clears.
+    await admin.ok('POST', '/projects/WEB/labels', { name: 'backend', color: '#22c55e' });
+    await call(...tool('update_issue', { key: 'WEB-1', labels: ['backend'] }));
+    details = await admin.ok('GET', '/issues/WEB-1');
+    expect(details.issue.labelIds).toHaveLength(1);
+    const cleared = await call(...tool('update_issue', { key: 'WEB-1', labels: [] }));
+    expect(isError(cleared)).toBeUndefined();
+    details = await admin.ok('GET', '/issues/WEB-1');
+    expect(details.issue.labelIds ?? []).toHaveLength(0);
+
+    // Unknown labels list what exists instead of failing silently.
+    const badLabel = await call(...tool('update_issue', { key: 'WEB-1', labels: ['nope'] }));
+    expect(isError(badLabel)).toBe(true);
+    expect(textOf(badLabel)).toContain('backend');
+
+    // Sprint lifecycle: create with goal, start with default dates, complete into the next sprint.
+    const created2 = await call(...tool('create_sprint', { projectKey: 'WEB', goal: 'Ship it' }));
+    expect(isError(created2)).toBeUndefined();
+    expect(textOf(created2)).toContain('Ship it');
+    const started = await call(...tool('start_sprint', { projectKey: 'WEB', sprint: 'Sprint 1' }));
+    expect(isError(started)).toBeUndefined();
+    const startedJson = JSON.parse(textOf(started)) as { state: string; startDate: string; endDate: string };
+    expect(startedJson.state).toBe('active');
+    expect(startedJson.endDate > startedJson.startDate).toBe(true);
+    await call(...tool('create_sprint', { projectKey: 'WEB', name: 'Sprint 2' }));
+    const completed = await call(
+      ...tool('complete_sprint', { projectKey: 'WEB', sprint: 'Sprint 1', moveOpenIssuesTo: 'Sprint 2' }),
+    );
+    expect(isError(completed)).toBeUndefined();
+    expect(textOf(completed)).toContain('"closed"');
+    expect(textOf(completed)).toContain('report');
+
+    // Sprint management errors are explicit.
+    const badStart = await call(...tool('start_sprint', { projectKey: 'WEB', sprint: 'nope' }));
+    expect(isError(badStart)).toBe(true);
+
+    // get_project hands the agent valid values upfront.
+    const project = await call(...tool('get_project', { projectKey: 'WEB' }));
+    for (const token of ['To Do', 'In Progress', 'Epic', 'ui', 'backend', 'member@example.com', 'Sprint 2'])
+      expect(textOf(project)).toContain(token);
+
+    // list_pages returns the wiki tree.
+    await admin.ok('POST', '/projects/WEB/pages', { title: 'Root page' });
+    const pages = await call(...tool('list_pages', { projectKey: 'WEB' }));
+    expect(textOf(pages)).toContain('Root page');
+  });
+
+  it('leads error messages with the meaningful part', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+
+    const missing = await call(...tool('get_issue', { key: 'WEB-99' }));
+    const message = textOf(missing);
+    expect(message.startsWith('NOT_FOUND')).toBe(true);
+    expect(message).toContain('search_issues');
+    // Wire noise is still there for debugging, but trailing.
+    expect(message.indexOf('GET /issues/WEB-99')).toBeGreaterThan(message.indexOf('NOT_FOUND'));
+  });
+
+  it('enriches search results with type, priority and assignee', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const call = rpc(admin.cookie);
+    const textOf = (r: { body: { result?: unknown } }) =>
+      (r.body.result as { content: { text: string }[] }).content[0]!.text;
+
+    await call(
+      ...tool('create_issue', {
+        projectKey: 'WEB',
+        title: 'Searchable rich result',
+        type: 'Bug',
+        priority: 'urgent',
+        assignee: 'member@example.com',
+      }),
+    );
+    const found = await call(...tool('search_issues', { query: 'rich' }));
+    const text = textOf(found);
+    expect(text).toContain('"Bug"');
+    expect(text).toContain('urgent');
+    expect(text).toContain('member@example.com');
+  });
 });
