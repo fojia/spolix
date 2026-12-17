@@ -1,0 +1,57 @@
+CHANGELOG.md
+  s_95edb1b2538d8e::t_74def6e4911158 13-17
+apps/server/drizzle/0026_activity_via.sql
+  s_95edb1b2538d8e::t_8b0ebfe61a03c9 1-2
+apps/server/drizzle/meta/0026_snapshot.json
+  s_95edb1b2538d8e::t_025d7a6e5a071b 1-3844
+apps/server/drizzle/meta/_journal.json
+  s_95edb1b2538d8e::t_0138da5e44c70b 186-192
+apps/server/src/db/schema.ts
+  s_95edb1b2538d8e::t_d354e3cab21937 434,599
+apps/server/src/lib/activity.ts
+  s_95edb1b2538d8e::t_a07c4c041e1854 11
+apps/server/src/lib/auth.ts
+  s_95edb1b2538d8e::t_ca8d90b21d89d4 14,44,56-68
+apps/server/src/lib/issues.ts
+  s_95edb1b2538d8e::t_f45ff243ff3fbc 196-202,268,299,396,478,520
+apps/server/src/lib/tokens.ts
+  s_95edb1b2538d8e::t_72ac004ea232a2 32
+apps/server/src/modules/issues.ts
+  s_95edb1b2538d8e::t_e45457471439e8 44,139-141,290,367,387-389,491,647
+apps/server/src/modules/mcp.ts
+  s_95edb1b2538d8e::t_af121017083652 912
+apps/server/src/modules/sprints.ts
+  s_95edb1b2538d8e::t_1b1cfb82d4b607 27,183,259
+apps/server/src/modules/users.ts
+  s_95edb1b2538d8e::t_ff34603881523d 53,97
+apps/server/test/markdown.test.ts
+  s_95edb1b2538d8e::t_bea691b483b8c8 209-223
+apps/server/test/mcp.test.ts
+  s_95edb1b2538d8e::t_15b93f02724f58 566-621
+apps/web/src/routes/profile.tsx
+  s_95edb1b2538d8e::t_05b5fdcb7c44b0 179,185,247-250
+packages/editor-core/src/nodes.ts
+  s_95edb1b2538d8e::t_b347df6bfed5cd 46-55
+packages/i18n/src/locales/en/auth.json
+  s_95edb1b2538d8e::t_a964ccb54bb28a 74-76
+packages/i18n/src/locales/ru/auth.json
+  s_95edb1b2538d8e::t_9ab64d96f505ef 74-76
+packages/shared/src/domain.ts
+  s_95edb1b2538d8e::t_fc5bb8d9074b2d 836,845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f2c7e3196c9d003b2771efca0a3fe0b0406e0ef",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
