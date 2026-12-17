@@ -10,6 +10,8 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Added
 
 - MCP server at `POST /api/v1/mcp`: AI agents (Claude Code, Cursor, Devin and other MCP clients) can search, read, create and update issues and wiki pages with a user's API token. Tool list follows the token scope — read-only tokens get read tools only.

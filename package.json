@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-dockerfile.mjs",
     "e2e": "pnpm build && pnpm --filter @app/e2e e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

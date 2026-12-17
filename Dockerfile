@@ -9,6 +9,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+COPY packages/editor-core/package.json packages/editor-core/
 COPY packages/i18n/package.json packages/i18n/
 COPY e2e/package.json e2e/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
