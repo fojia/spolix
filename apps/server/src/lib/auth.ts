@@ -11,6 +11,7 @@ export type AuthContext = {
   user: UserRow;
   via: 'session' | 'token';
   tokenScope?: 'read' | 'write';
+  tokenAgent?: boolean;
 };
 
 declare module 'fastify' {
@@ -40,6 +41,7 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
           user: resolved.user,
           via: 'token',
           tokenScope: resolved.scope,
+          tokenAgent: resolved.agent,
         };
         // MCP speaks JSON-RPC over POST for everything including reads; scope is enforced per-tool.
         const mcp = request.url.split('?')[0] === '/api/v1/mcp';
@@ -50,6 +52,19 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
     }
   });
 });
+
+/**
+ * Provenance for audit records: 'mcp' (optionally 'mcp:<client>') when the call came through
+ * the MCP server, 'agent' for tokens flagged as automation credentials, null for humans in the UI.
+ * Informational only — the MCP header is advisory and not a security boundary.
+ */
+export function provenanceOf(request: FastifyRequest): string | null {
+  if (!request.auth) return null;
+  const mcp = request.headers['x-spolix-mcp'];
+  if (typeof mcp === 'string' && mcp.length) return mcp === '1' ? 'mcp' : `mcp:${mcp.slice(0, 60)}`;
+  if (request.auth.via === 'token' && request.auth.tokenAgent) return 'agent';
+  return null;
+}
 
 export function requireAuth(request: FastifyRequest): AuthContext {
   if (!request.auth) throw new AppError('UNAUTHORIZED');

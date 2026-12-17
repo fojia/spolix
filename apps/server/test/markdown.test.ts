@@ -206,6 +206,21 @@ describe('markdown endpoints', () => {
     const json = JSON.stringify(saved.content);
     expect(json).not.toContain('"image"');
     expect(json).toContain('https://evil.example.com/x.png');
+
+    // Attachment image URLs round-trip back into image nodes — with any origin, so
+    // agents writing exported markdown back do not degrade images into links.
+    for (const href of [
+      `${ORIGIN}/api/v1/attachments/${attachmentId}`,
+      `/api/v1/attachments/${attachmentId}`,
+    ]) {
+      const roundTrip = await admin.ok('PUT', `/issues/${issue.key}/document`, {
+        version: (await admin.ok('GET', `/issues/${issue.key}`)).document.version,
+        markdown: `![diagram](${href})`,
+      });
+      const roundTripJson = JSON.stringify(roundTrip.content);
+      expect(roundTripJson).toContain('"image"');
+      expect(roundTripJson).toContain(attachmentId);
+    }
   });
 });
 

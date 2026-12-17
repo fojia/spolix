@@ -10,6 +10,11 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+### Added
+
+- MCP tools second tier: `list_issues` with filters (status, type, assignee, sprint, label, text) running on the view engine, `list_pages`, `get_project` context, sprint management (`create_sprint`, `start_sprint`, `complete_sprint`), labels by name on issue create/update, sprints accepted by name; unknown tool arguments are rejected instead of silently dropped; activity entries now record provenance (`via`): `mcp` for operations through the MCP server, `agent` for tokens flagged as automation credentials (new checkbox when creating a token)
+- Inline images in markdown round-trips: attachment image URLs parse back into image nodes instead of degrading to plain links
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

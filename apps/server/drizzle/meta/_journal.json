@@ -183,6 +183,13 @@
       "when": 1797257257125,
       "tag": "0025_due_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797502875577,
+      "tag": "0026_activity_via",
+      "breakpoints": true
     }
   ]
 }

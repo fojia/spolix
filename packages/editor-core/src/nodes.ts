@@ -42,8 +42,17 @@ export const imageNode = Node.create({
   },
 
   parseMarkdown(token: { href?: string; text?: string }) {
-    // Remote images are kept as plain links: the image node only supports attachments.
     const href = typeof token.href === 'string' ? token.href : '';
+    // Attachment URLs round-trip back into image nodes — with any origin or relative,
+    // so exports imported on another instance or written back through the API keep
+    // their images. Remote images stay plain links: the node only supports attachments.
+    const attachment =
+      /(?:^|\/)api\/v1\/attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[?#]|$)/i.exec(
+        href,
+      );
+    if (attachment) {
+      return { type: 'image', attrs: { attachmentId: attachment[1], alt: token.text || null } };
+    }
     const text = token.text || href || 'image';
     return { type: 'text', text, marks: [{ type: 'link', attrs: { href } }] };
   },

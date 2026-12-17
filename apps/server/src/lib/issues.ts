@@ -193,7 +193,13 @@ async function lastRank(tx: Tx, projectId: string) {
   return row?.rank ?? null;
 }
 
-export async function createIssue(tx: Tx, project: ProjectRow, actorId: string, input: CreateIssueInput) {
+export async function createIssue(
+  tx: Tx,
+  project: ProjectRow,
+  actorId: string,
+  input: CreateIssueInput,
+  via: string | null = null,
+) {
   if (input.content) parseDocContent(input.content);
   const [counter] = await tx
     .update(projects)
@@ -259,6 +265,7 @@ export async function createIssue(tx: Tx, project: ProjectRow, actorId: string, 
     issueId: row!.id,
     actorId,
     action: 'issue.created',
+    via,
     payload: {
       sprintId: state.sprintId,
       estimate: state.estimate,
@@ -289,7 +296,7 @@ export async function updateIssue(
   actorId: string,
   current: IssueRecord,
   patch: UpdateIssueInput,
-  options: { rank?: string; depth?: number } = {},
+  options: { rank?: string; depth?: number; via?: string | null } = {},
 ) {
   const config = await loadConfig(tx, project.id);
   const changed = new Set(
@@ -386,6 +393,7 @@ export async function updateIssue(
       issueId: current.id,
       actorId,
       action: 'issue.updated',
+      via: options.via ?? null,
       payload: { changes, snapshot: { estimate: next.estimate, done: toCategory === 'done' } },
     });
   }
@@ -467,6 +475,7 @@ export async function deleteIssue(
   project: ProjectRow,
   actorId: string,
   issue: IssueRecord,
+  via: string | null = null,
 ): Promise<{ ids: string[]; keys: Record<string, string>; storageKeys: string[] }> {
   const subtasks = await tx
     .select({ id: issues.id, number: issues.number, documentId: issues.documentId })
@@ -508,6 +517,7 @@ export async function deleteIssue(
     projectId: project.id,
     actorId,
     action: 'issue.deleted',
+    via,
     payload: { issueId: issue.id, key: issue.key, title: issue.title },
   });
   const keys = Object.fromEntries([

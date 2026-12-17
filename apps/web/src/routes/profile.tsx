@@ -176,12 +176,13 @@ function TokensCard() {
   const [name, setName] = useState('');
   const [scope, setScope] = useState<'read' | 'write'>('write');
   const [expiresInDays, setExpiresInDays] = useState<30 | 90 | 365 | null>(null);
+  const [agent, setAgent] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: () =>
       api<{ token: string }>('/auth/tokens', {
         method: 'POST',
-        body: { name: name.trim(), scope, expiresInDays },
+        body: { name: name.trim(), scope, agent, expiresInDays },
       }),
     onSuccess: (data) => {
       setCreated(data.token);
@@ -243,6 +244,10 @@ function TokensCard() {
             {t('tokens.create')}
           </Button>
         </form>
+        <label className="flex items-center gap-2 text-sm" title={t('tokens.agentHint')}>
+          <input type="checkbox" checked={agent} onChange={(e) => setAgent(e.target.checked)} />
+          {t('tokens.agent')}
+        </label>
         {create.isError && <FormError>{String(create.error)}</FormError>}
         {created && (
           <div className="grid gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">

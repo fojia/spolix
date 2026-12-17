@@ -24,6 +24,7 @@ import {
   statuses,
 } from '../db/schema.ts';
 import { recordActivity } from '../lib/activity.ts';
+import { provenanceOf } from '../lib/auth.ts';
 import { type BurndownEvent, computeBurndown } from '../lib/burndown.ts';
 import { isUniqueViolation } from '../lib/db-errors.ts';
 import { toSprintDto } from '../lib/dto.ts';
@@ -179,6 +180,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
             projectId: access.project.id,
             actorId: access.user.id,
             action: 'sprint.started',
+            via: provenanceOf(request),
             payload: { sprintId: sprint.id, name: sprint.name },
           });
           return updated;
@@ -254,6 +256,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
           projectId: project.id,
           actorId: user.id,
           action: 'sprint.completed',
+          via: provenanceOf(request),
           payload: { sprintId: sprint.id, name: sprint.name, report },
         });
         return updated!;

@@ -50,6 +50,7 @@ const toTokenDto = (row: typeof apiTokens.$inferSelect) => ({
   name: row.name,
   prefix: row.prefix,
   scope: row.scope,
+  agent: row.agent,
   expiresAt: row.expiresAt?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
   lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
@@ -93,6 +94,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
           tokenHash,
           prefix,
           scope: request.body.scope,
+          agent: request.body.agent,
           expiresAt,
         })
         .returning();

@@ -563,3 +563,59 @@ describe('MCP endpoint', () => {
     expect(text).toContain('member@example.com');
   });
 });
+
+describe('activity provenance', () => {
+  it('marks operations performed through MCP and with agent tokens', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+
+    // Through MCP — marked 'mcp' regardless of auth transport.
+    const call = rpc(admin.cookie);
+    await call('initialize', {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+    const created = await call(...tool('create_issue', { projectKey: 'WEB', title: 'MCP provenance probe' }));
+    expect(created.isError).toBeUndefined();
+
+    // Through a plain token — null; through an agent-flagged token — 'agent'.
+    const mk = async (agent: boolean) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/tokens',
+        headers: { cookie: admin.cookie },
+        payload: { name: `t-${agent}`, scope: 'write', agent, expiresInDays: null },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json().token as string;
+    };
+    const plain = await mk(false);
+    const agentToken = await mk(true);
+    for (const [token, title] of [
+      [plain, 'Plain token probe'],
+      [agentToken, 'Agent token probe'],
+    ] as const) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/projects/WEB/issues',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { title },
+      });
+      expect(response.statusCode).toBe(200);
+    }
+
+    const { activity } = await import('../src/db/schema.ts');
+    const { desc } = await import('drizzle-orm');
+    const rows = await app.db
+      .select({ via: activity.via, action: activity.action })
+      .from(activity)
+      .orderBy(desc(activity.createdAt));
+    const createdRows = rows.filter((row) => row.action === 'issue.created');
+    const byOrder = createdRows.map((row) => row.via).sort();
+    expect(createdRows.length).toBeGreaterThanOrEqual(3);
+    expect(byOrder).toContain('mcp');
+    expect(byOrder).toContain('agent');
+    expect(byOrder).toContain(null);
+  });
+});

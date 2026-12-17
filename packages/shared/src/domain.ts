@@ -833,6 +833,7 @@ export const apiTokenSchema = z.object({
   name: z.string(),
   prefix: z.string(),
   scope: z.enum(['read', 'write']),
+  agent: z.boolean(),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
@@ -841,6 +842,7 @@ export type ApiToken = z.infer<typeof apiTokenSchema>;
 export const createApiTokenInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   scope: z.enum(['read', 'write']).default('write'),
+  agent: z.boolean().default(false),
   expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365), z.null()]).default(null),
 });
 export const apiTokenCreatedSchema = apiTokenSchema.extend({ token: z.string() });

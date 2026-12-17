@@ -41,7 +41,7 @@ import {
   type UserRow,
 } from '../db/schema.ts';
 import { recordActivity } from '../lib/activity.ts';
-import { requireAuth } from '../lib/auth.ts';
+import { provenanceOf, requireAuth } from '../lib/auth.ts';
 import { loadFieldValues } from '../lib/custom-fields.ts';
 import { issueMarkdownSnapshot, parseMarkdownDocument } from '../lib/markdown.ts';
 import { collabContext, replaceDocumentContent } from '../lib/collab.ts';
@@ -136,7 +136,9 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: keyParams, body: createIssueInputSchema, response: { 200: issueSchema } } },
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'issues.write');
-      const issue = await app.db.transaction((tx) => createIssue(tx, project, user.id, request.body));
+      const issue = await app.db.transaction((tx) =>
+        createIssue(tx, project, user.id, request.body, provenanceOf(request)),
+      );
       issueChanged(project.key, issue.id, true);
       if (issue.assigneeId && issue.assigneeId !== user.id) {
         await notifyUsers(app, {
@@ -285,7 +287,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
       const updated = await app.db.transaction((tx) =>
-        updateIssue(tx, project, user.id, issue, request.body),
+        updateIssue(tx, project, user.id, issue, request.body, { via: provenanceOf(request) }),
       );
       issueChanged(project.key, issue.id);
       await notifyIssueUpdated(issue, updated, user.id);
@@ -362,7 +364,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
         for (const issue of current) {
           // A parent selected together with its subtask deletes it once via the cascade.
           if (deletedIds.has(issue.id)) continue;
-          const result = await deleteIssue(tx, project, user.id, issue);
+          const result = await deleteIssue(tx, project, user.id, issue, provenanceOf(request));
           for (const id of result.ids) deletedIds.add(id);
           Object.assign(keys, result.keys);
           storageKeys.push(...result.storageKeys);
@@ -382,7 +384,9 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.delete('/issues/:issueKey', { schema: { params: issueParams } }, async (request, reply) => {
     const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
-    const deleted = await app.db.transaction((tx) => deleteIssue(tx, project, user.id, issue));
+    const deleted = await app.db.transaction((tx) =>
+      deleteIssue(tx, project, user.id, issue, provenanceOf(request)),
+    );
     for (const issueId of deleted.ids)
       app.events.publish({
         type: 'issue.deleted',
@@ -484,6 +488,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           issueId: issue.id,
           actorId: user.id,
           action: 'comment.created',
+          via: provenanceOf(request),
           payload: { commentId: created!.id, ...(internal ? { internal: true } : {}) },
         });
         // Commenters watch the issue; mentions and issue keys become references.
@@ -639,6 +644,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           issueId: issue.id,
           actorId: user.id,
           action: 'link.added',
+          via: provenanceOf(request),
           payload: { type: request.body.type, target: target.issue.key },
         });
       });

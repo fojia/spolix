@@ -8,6 +8,7 @@ export async function recordActivity(
     issueId?: string | null;
     actorId: string | null;
     action: string;
+    via?: string | null;
     payload?: unknown;
   },
 ) {

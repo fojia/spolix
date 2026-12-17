@@ -909,6 +909,7 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     if (!request.auth) return reply.status(401).send({ error: { code: 'UNAUTHORIZED' } });
     const forwardHeaders: Record<string, string> = {};
     if (request.headers.authorization) forwardHeaders.authorization = request.headers.authorization;
+    forwardHeaders['x-spolix-mcp'] = '1';
     if (request.headers.cookie) forwardHeaders.cookie = request.headers.cookie;
     // The SDK forwards `req.auth` into the handler context as `authInfo`; the `extra`
     // envelope shape is an internal contract of the SDK version pinned in package.json —

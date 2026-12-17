@@ -431,6 +431,7 @@ export const activity = pgTable(
     issueId: uuid().references(() => issues.id, { onDelete: 'cascade' }),
     actorId: uuid().references(() => users.id, { onDelete: 'set null' }),
     action: text().notNull(),
+    via: text(),
     payload: jsonb().notNull().default({}),
     createdAt: createdAt(),
   },
@@ -595,6 +596,7 @@ export const apiTokens = pgTable(
     scope: text({ enum: ['read', 'write'] })
       .notNull()
       .default('write'),
+    agent: boolean().notNull().default(false),
     expiresAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     lastUsedAt: timestamp({ withTimezone: true }),
