@@ -1,0 +1,23 @@
+MCP.md
+  s_95edb1b2538d8e::t_096a1f5e5c11ea 72-83,113-115,128-129
+apps/server/src/modules/mcp.ts
+  s_95edb1b2538d8e::t_c6c35216276c02 20-32,196,212,237,252,276,292,308-310,380,385-389,417-419,435,461-462,484-486,513-516,528-530,539,546-549
+apps/server/test/mcp.test.ts
+  s_95edb1b2538d8e::t_a3f3427f754349 310-391
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15ce441ebee86a6f9408641511e458f35f030a55",
+  "prompts": {},
+  "sessions": {
+    "s_95edb1b2538d8e": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "obsidian-tern",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
