@@ -1,0 +1,27 @@
+apps/server/src/lib/collab.ts
+  s_148ec5f8c333c5::t_08f2f3a221a89c 17,142-147,153,238-243,287-297,299-308
+apps/server/src/lib/documents.ts
+  s_148ec5f8c333c5::t_d0d23f72d8032f 5-46
+apps/server/src/lib/issues.ts
+  s_148ec5f8c333c5::t_1c0909e3507648 30-31,257-260
+apps/server/test/pages.test.ts
+  s_148ec5f8c333c5::t_9d7abc7b15b141 181-194
+apps/server/test/yjs-collab.test.ts
+  s_148ec5f8c333c5::t_25c1cbc1729464 65-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28d5eb9f61a5d47203b81e10a364166435612c6d",
+  "prompts": {},
+  "sessions": {
+    "s_148ec5f8c333c5": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "glow-money",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
