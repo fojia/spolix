@@ -178,6 +178,20 @@ describe('wiki pages', () => {
     expect(pageABacklinks[0]).toMatchObject({ kind: 'issue_document', issueKey: issue.key });
   });
 
+  it('stores page references from the initial issue description', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const page = await admin.ok('POST', '/projects/WEB/pages', { title: 'Linked from creation' });
+    const issue = await admin.ok('POST', '/projects/WEB/issues', {
+      title: 'Created with a page link',
+      content: linksDoc([{ href: `/wiki/${page.id}`, label: 'creation spec' }]),
+    });
+
+    const pageDetails = await admin.ok('GET', `/pages/${page.id}`);
+    expect(pageDetails.backlinks).toHaveLength(1);
+    expect(pageDetails.backlinks[0]).toMatchObject({ kind: 'issue_document', issueKey: issue.key });
+  });
+
   it('notifies users mentioned in page documents', async () => {
     const { admin, member } = await setupTeam(app);
     await createProject(admin, 'WEB');

@@ -14,7 +14,7 @@ import {
   type ProjectRow,
   type UserRow,
 } from '../db/schema.ts';
-import { documentDerived, EMPTY_DOC } from './documents.ts';
+import { documentContentEquivalent, documentDerived, EMPTY_DOC } from './documents.ts';
 import { docSchema, parseDocContent } from './doc-schema.ts';
 import { AppError } from './errors.ts';
 import { extractAndStoreRefs, notifyUsers } from './notify.ts';
@@ -139,12 +139,18 @@ export async function replaceDocumentContent(
 ) {
   const node = parseDocContent(content);
   const [current] = await app.db
-    .select({ version: documents.version })
+    .select({
+      id: documents.id,
+      content: documents.content,
+      version: documents.version,
+      updatedAt: documents.updatedAt,
+    })
     .from(documents)
     .where(eq(documents.id, context.documentId))
     .limit(1);
   if (!current) throw new AppError('NOT_FOUND');
   if (current.version !== version) throw new AppError('VERSION_CONFLICT');
+  if (documentContentEquivalent(current.content, content)) return current;
   const name = `${DOC_NAME_PREFIX}${context.documentId}`;
   const connection = await app.collab.openDirectConnection(name, context);
   try {
@@ -229,6 +235,12 @@ export function createCollabServer(app: FastifyInstance) {
       const content = yDocToProsemirrorJSON(document, FRAGMENT) as DocumentContent;
       const { owner, user, documentId } = context;
       const addedUserIds = await app.db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ content: documents.content })
+          .from(documents)
+          .where(eq(documents.id, documentId))
+          .limit(1);
+        if (current && documentContentEquivalent(current.content, content)) return null;
         await tx
           .update(documents)
           .set({
@@ -272,26 +284,28 @@ export function createCollabServer(app: FastifyInstance) {
         return refs.addedUserIds;
       });
 
-      if (owner.kind === 'issue') {
-        app.events.publish({
-          type: 'issue.changed',
-          projectKey: owner.project.key,
-          issueId: owner.issueId,
-          source: 'document',
-        });
-      } else {
-        app.events.publish({ type: 'project.changed', projectKey: owner.project.key });
-      }
+      if (addedUserIds !== null) {
+        if (owner.kind === 'issue') {
+          app.events.publish({
+            type: 'issue.changed',
+            projectKey: owner.project.key,
+            issueId: owner.issueId,
+            source: 'document',
+          });
+        } else {
+          app.events.publish({ type: 'project.changed', projectKey: owner.project.key });
+        }
 
-      if (addedUserIds.length) {
-        await notifyUsers(app, {
-          userIds: addedUserIds,
-          type: 'mention',
-          issueId: owner.kind === 'issue' ? owner.issueId : null,
-          projectId: owner.kind === 'page' ? owner.project.id : null,
-          actorId: user.id,
-          data: owner.kind === 'page' ? { pageId: owner.pageId, pageTitle: owner.pageTitle } : undefined,
-        });
+        if (addedUserIds.length) {
+          await notifyUsers(app, {
+            userIds: addedUserIds,
+            type: 'mention',
+            issueId: owner.kind === 'issue' ? owner.issueId : null,
+            projectId: owner.kind === 'page' ? owner.project.id : null,
+            actorId: user.id,
+            data: owner.kind === 'page' ? { pageId: owner.pageId, pageTitle: owner.pageTitle } : undefined,
+          });
+        }
       }
     },
   });

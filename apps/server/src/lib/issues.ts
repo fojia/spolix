@@ -27,8 +27,8 @@ import { parseDocContent } from './doc-schema.ts';
 import { documentDerived, EMPTY_DOC } from './documents.ts';
 import type { IssueRecord } from './dto.ts';
 import { AppError } from './errors.ts';
-import { watchIssue } from './notify.ts';
-import { assertAssignable, lockProject } from './project-access.ts';
+import { extractAndStoreRefs, watchIssue } from './notify.ts';
+import { assertAssignable, lockProject, projectPeople } from './project-access.ts';
 import { insertTrashItem, snapshotIssueTree } from './trash.ts';
 import { refreshIssueSearchVector } from './search-vector.ts';
 
@@ -253,6 +253,10 @@ export async function createIssue(
   if (input.customValues) {
     const { values, fields } = await normalizeCustomValues(tx, project.id, input.customValues);
     await storeFieldValues(tx, row!.id, values, fields);
+  }
+  if (input.content) {
+    const people = await projectPeople(tx, project);
+    await extractAndStoreRefs(tx, { documentId: doc!.id }, content, people, row!.id, doc!.id);
   }
 
   // Reporter and assignee watch their new issue.

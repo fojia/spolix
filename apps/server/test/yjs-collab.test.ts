@@ -62,6 +62,53 @@ describe('collaborative editing (Yjs)', () => {
     expect(JSON.stringify(seen)).toContain('edited via yjs');
   });
 
+  it('does not persist or version a trailing-empty-paragraph normalization', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const listDoc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'intro' }] },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'item' }] }] },
+          ],
+        },
+      ],
+    };
+    const page = await admin.ok('POST', '/projects/WEB/pages', {
+      title: 'Normalized page',
+      content: listDoc,
+    });
+    const details = await admin.ok('GET', `/pages/${page.id}`);
+    const [user] = await db.select().from(users).where(eq(users.email, 'admin@example.com'));
+    const documentId = details.document.documentId;
+    const context = await collabContext(
+      app,
+      { user: user!, sessionId: 'test-session', via: 'session' as const },
+      documentId,
+    );
+
+    const connection = await app.collab.openDirectConnection(`${DOC_NAME_PREFIX}${documentId}`, context);
+    await connection.transact((document) => {
+      const fragment = document.getXmlFragment('default');
+      fragment.delete(0, fragment.length);
+      prosemirrorJSONToYXmlFragment(
+        docSchema,
+        { ...listDoc, content: [...listDoc.content, { type: 'paragraph' }] },
+        fragment,
+      );
+    });
+    await connection.disconnect();
+
+    const after = await admin.ok('GET', `/pages/${page.id}`);
+    expect(after.document.version).toBe(details.document.version);
+    expect(after.document.content).toEqual(listDoc);
+    const versions = await admin.ok('GET', `/pages/${page.id}/versions`);
+    expect(versions.versions).toHaveLength(1);
+  });
+
   it('REST issue document save uses the collaborative document state', async () => {
     const { admin } = await setupTeam(app);
     await createProject(admin, 'WEB');
