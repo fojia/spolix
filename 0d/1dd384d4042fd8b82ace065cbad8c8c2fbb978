@@ -1,0 +1,37 @@
+CHANGELOG.md
+  s_148ec5f8c333c5::t_6df4222d638516 13-14,17-26
+MCP.md
+  s_148ec5f8c333c5::t_6d6c34f7bd36f6 12,20-22,55,96-116,124-127
+README.md
+  s_148ec5f8c333c5::t_28c32cbb0dcab0 50-52,101-103
+apps/server/src/lib/import.ts
+  s_148ec5f8c333c5::t_c991ca3f0d1d41 340
+apps/server/src/lib/issues.ts
+  s_148ec5f8c333c5::t_d378c564870ed7 229,260-261,284
+apps/server/src/modules/issues.ts
+  s_148ec5f8c333c5::t_b740e66b8f714b 139,143-150
+apps/server/test/cli.test.ts
+  s_148ec5f8c333c5::t_7743fd466d59c2 9,175,179,182-203
+apps/server/test/collab.test.ts
+  s_148ec5f8c333c5::t_5361002c81a7aa 84-98
+apps/server/test/import.test.ts
+  s_148ec5f8c333c5::t_36b12c569ad8f3 1,3,6,88-110
+deploy/helm/spolix/Chart.yaml
+  s_148ec5f8c333c5::t_74af014c0f4721 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d1dd384d4042fd8b82ace065cbad8c8c2fbb978",
+  "prompts": {},
+  "sessions": {
+    "s_148ec5f8c333c5": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "glow-money",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
