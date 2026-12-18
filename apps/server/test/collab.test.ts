@@ -81,6 +81,21 @@ describe('mentions and notifications', () => {
     sent.length = 0;
   });
 
+  it('notifies users mentioned in the initial issue description', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+
+    await admin.ok('POST', '/projects/WEB/issues', {
+      title: 'Created with a mention',
+      content: mentionDoc(member.id, 'member', ' please review the initial scope'),
+    });
+
+    const inbox = await member.ok('GET', '/notifications');
+    expect(inbox.unread).toBe(1);
+    expect(inbox.notifications[0]).toMatchObject({ type: 'mention', issueKey: 'WEB-1' });
+    sent.length = 0;
+  });
+
   it('filters notifications by type/unread and paginates with a cursor', async () => {
     const { admin, member } = await setupTeam(app);
     await createProject(admin, 'WEB');

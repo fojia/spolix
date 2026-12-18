@@ -10,10 +10,20 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
 ### Added
 
-- MCP tools second tier: `list_issues` with filters (status, type, assignee, sprint, label, text) running on the view engine, `list_pages`, `get_project` context, sprint management (`create_sprint`, `start_sprint`, `complete_sprint`), labels by name on issue create/update, sprints accepted by name; unknown tool arguments are rejected instead of silently dropped; activity entries now record provenance (`via`): `mcp` for operations through the MCP server, `agent` for tokens flagged as automation credentials (new checkbox when creating a token)
-- Inline images in markdown round-trips: attachment image URLs parse back into image nodes instead of degrading to plain links
+- MCP tools for planning and project context: `list_issues` with filters (status, type, assignee, sprint, label, text) running on the view engine, `list_pages`, `get_project`, and sprint management (`create_sprint`, `start_sprint`, `complete_sprint`).
+- MCP ergonomics: labels and sprints can be given by name, `assignee: null` unassigns an issue, unknown tool arguments are rejected instead of silently dropped, and a repeated leading page-title heading is stripped when writing wiki Markdown.
+- Operation provenance: API tokens can be flagged as automation credentials, and activity entries record whether a change came from a human session, MCP (including the MCP client name when reported) or an automation token. Issue history and wiki page version history show this in the UI.
+- Inline images in Markdown round-trips: attachment image URLs parse back into image nodes instead of degrading to plain links.
+
+### Fixed
+
+- Links and mentions in the initial issue description now create document references and backlinks immediately, like links added by later edits or comments; mentioned users receive the usual mention notification.
+- Bulk imports store the same initial-description references without sending mention notifications.
+- Editor normalization that only adds or removes trailing empty paragraphs is no longer treated as a document change: it does not create wiki page versions, bump document versions or emit change events
 
 ## [0.4.0] - 2026-12-17
 

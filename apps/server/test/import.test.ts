@@ -1,7 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { documentRefs } from '../src/db/schema.ts';
 import { createProject, setupTeam, useTestApp } from './helpers.ts';
 
-const { app } = await useTestApp();
+const { app, db } = await useTestApp();
 
 const JIRA_CSV = `"Issue key","Summary","Issue Type","Status","Priority","Assignee","Labels","Sprint","Story Points","Due date","Description","Parent"
 "WEB-1","Login bug","Bug","In Progress","High","Admin","ui backend","Sprint 1 (1)","2.5","15/Jan/26","Steps to reproduce\n\nExpected result",""
@@ -81,6 +83,29 @@ describe('import', () => {
 
     const view = await admin.ok('POST', '/projects/WEB/views/run', { query: {} });
     expect(view.issues).toHaveLength(3);
+  });
+
+  it('stores imported mentions without sending import-time mention notifications', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const csv = [
+      '"Summary","Description"',
+      '"Imported mention","@member@example.com please review after the bulk import"',
+    ].join('\n');
+
+    const result = await admin.ok('POST', '/projects/WEB/import', { source: 'jira-csv', data: csv });
+    expect(result.created).toBe(1);
+    expect(result.errors).toEqual([]);
+
+    const details = await admin.ok('GET', '/issues/WEB-1');
+    const refs = await db
+      .select({ refType: documentRefs.refType, refId: documentRefs.refId })
+      .from(documentRefs)
+      .where(eq(documentRefs.documentId, details.document.documentId));
+    expect(refs).toContainEqual({ refType: 'user', refId: member.id });
+
+    const inbox = await member.ok('GET', '/notifications');
+    expect(inbox.notifications.filter((n: { type: string }) => n.type === 'mention')).toEqual([]);
   });
 
   it('infers categories and type levels for unfamiliar Jira values', async () => {

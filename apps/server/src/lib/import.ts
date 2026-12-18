@@ -337,7 +337,7 @@ export async function importJiraCsv(
   const parentLinks: { issueId: string; parentKey: string }[] = [];
   for (const item of pending) {
     try {
-      const issue = await app.db.transaction((tx) => createIssue(tx, project, actorId, item.input));
+      const { issue } = await app.db.transaction((tx) => createIssue(tx, project, actorId, item.input));
       createdByKey.set(`${project.key}-${issue.number}`, issue.id);
       result.created++;
       if (item.parentKey) parentLinks.push({ issueId: issue.id, parentKey: item.parentKey });

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
+import { createStorage } from '../src/lib/storage.ts';
 import { createDb, runMigrations } from '../src/db/client.ts';
 import { main } from '../src/cli.ts';
 import { TEST_DATABASE_URL } from './env.ts';
@@ -171,17 +172,35 @@ describe('ops CLI', () => {
       const uploads = await mkdtemp(join(tmpdir(), 'cli-migrate-local-'));
       await mkdir(join(uploads, 'a'), { recursive: true });
       await writeFile(join(uploads, 'a/object.txt'), 'migrate me');
-      const bucket = `spolix-cli-${crypto.randomUUID().slice(0, 8)}`;
-      const result = await runMain(['storage-migrate', '--from', 'local', '--to', 's3'], {
+      const env = {
         UPLOAD_DIR: uploads,
         STORAGE_DRIVER: 'local',
         S3_ENDPOINT: process.env.TEST_S3_ENDPOINT,
-        S3_BUCKET: bucket,
+        S3_BUCKET: 'spolix-cli-migrate-test',
         S3_ACCESS_KEY_ID: 'test-access-key',
         S3_SECRET_ACCESS_KEY: 'test-secret-key',
-      });
-      expect(result.code).toBe(0);
-      expect(result.stdout).toContain('copied 1 object(s) from local to s3');
+      };
+      const cleanup = await createStorage(
+        loadConfig({
+          DATABASE_URL: TEST_DATABASE_URL,
+          NODE_ENV: 'test',
+          APP_URL: 'http://localhost:8080',
+          ...env,
+          STORAGE_DRIVER: 's3',
+        }),
+      );
+      const emptyBucket = async () => {
+        for (const key of await cleanup.list()) await cleanup.delete(key);
+      };
+      await emptyBucket();
+      try {
+        const result = await runMain(['storage-migrate', '--from', 'local', '--to', 's3'], env);
+        expect(result.code, result.stderr).toBe(0);
+        expect(result.stdout).toContain('copied 1 object(s) from local to s3');
+      } finally {
+        await emptyBucket();
+        await cleanup.close?.();
+      }
     },
     30000,
   );

@@ -9,6 +9,7 @@ project roles, private projects, guest restrictions and read-only token scopes a
 - [Setup](#setup)
 - [Client configuration](#client-configuration)
 - [Tool reference](#tool-reference)
+- [A good first agent workflow](#a-good-first-agent-workflow)
 - [Recommended: a bot user per agent](#recommended-a-bot-user-per-agent)
 - [Markdown API](#markdown-api)
 - [Notes and limits](#notes-and-limits)
@@ -16,7 +17,9 @@ project roles, private projects, guest restrictions and read-only token scopes a
 ## Setup
 
 1. Create an API token: **Profile → API tokens → New token**. Choose the `write` scope for an agent
-   that should create or update issues, or `read` for a reporting/search-only assistant.
+   that should create or update issues, or `read` for a reporting/search-only assistant. Tick
+   **Used by an AI agent or automation** when the token belongs to one — direct REST calls with it
+   are then marked as automated in history. MCP calls are marked as MCP either way.
 2. Point your MCP client at the endpoint:
 
 ```
@@ -49,7 +52,7 @@ claude mcp add --transport http spolix https://spolix.example.com/api/v1/mcp \
 }
 ```
 
-A smoke test without any client — list the tools and read an issue with curl:
+A smoke test without any client — read an issue with curl:
 
 ```sh
 TOKEN=spx_your_token
@@ -90,6 +93,27 @@ in one call, which makes a good first step in an unfamiliar project.
 | `start_sprint`                | Start a planned sprint; dates default to today and today + 14 days.                                                                     |
 | `complete_sprint`             | Complete a sprint, moving open issues to the backlog or a chosen planned sprint; returns the completion report.                         |
 
+## A good first agent workflow
+
+The reliable pattern is: read context first, then make a small batch of related changes, then report
+back in the tracker. For example, a sprint-planning agent can use `get_project` and `list_issues` to
+understand the backlog, set missing estimates/assignees with `update_issue`, write the plan on a wiki
+page with `create_page` or `update_page`, link that page from the relevant issues, start the sprint and
+leave a comment describing what changed.
+
+A prompt like this is enough to start:
+
+```text
+Use Spolix to prepare Sprint 2 in project WEB. Read the project context and backlog first.
+Triage unestimated dark-mode issues, write the rollout plan in the wiki, link it from the
+issues, start Sprint 2, and leave a short comment on each issue you moved into it.
+```
+
+Issue keys such as `WEB-42` and `/wiki/<page-id>` links written into descriptions, comments or pages
+become backlinks automatically. Plain `@Name` or `@email` text is recognized for mention
+notifications and references when it exactly matches the name or email of someone who can access
+the project; it may not render as a mention pill unless it is later rewritten by the editor.
+
 ## Recommended: a bot user per agent
 
 Any token works — including your personal one. But for permanent use we recommend creating a
@@ -97,7 +121,10 @@ dedicated user account for each agent (for example `claude-bot@example.com`) and
 to that account. It costs nothing and pays off quickly:
 
 - **A clear audit trail.** Activity entries, comments and notifications show exactly what the agent
-  did (`Claude bot moved NIM-42 to In Review`) instead of looking like you did it yourself.
+  did (`Claude bot moved NIM-42 to In Review`) instead of looking like you did it yourself. Issue
+  history and wiki version history also carry provenance: MCP operations are shown as
+  `via MCP · <client>` when the client reports its name, and direct REST operations with an
+  automation-flagged token as `via agent`.
 - **Scoped access.** Add the bot only to the projects the agent should touch — a private project
   stays invisible to it even if you can see it.
 - **Independent revocation.** Removing the agent later means deleting one user or one token,

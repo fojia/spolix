@@ -136,10 +136,18 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: keyParams, body: createIssueInputSchema, response: { 200: issueSchema } } },
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'issues.write');
-      const issue = await app.db.transaction((tx) =>
+      const { issue, mentionedUserIds } = await app.db.transaction((tx) =>
         createIssue(tx, project, user.id, request.body, provenanceOf(request)),
       );
       issueChanged(project.key, issue.id, true);
+      if (mentionedUserIds.length) {
+        await notifyUsers(app, {
+          userIds: mentionedUserIds,
+          type: 'mention',
+          issueId: issue.id,
+          actorId: user.id,
+        });
+      }
       if (issue.assigneeId && issue.assigneeId !== user.id) {
         await notifyUsers(app, {
           userIds: [issue.assigneeId],

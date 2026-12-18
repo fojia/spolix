@@ -226,6 +226,7 @@ export async function createIssue(
     provided,
   );
 
+  let mentionedUserIds: string[] = [];
   const content = input.content ?? EMPTY_DOC;
   const [doc] = await tx
     .insert(documents)
@@ -256,7 +257,8 @@ export async function createIssue(
   }
   if (input.content) {
     const people = await projectPeople(tx, project);
-    await extractAndStoreRefs(tx, { documentId: doc!.id }, content, people, row!.id, doc!.id);
+    const refs = await extractAndStoreRefs(tx, { documentId: doc!.id }, content, people, row!.id, doc!.id);
+    mentionedUserIds = refs.addedUserIds;
   }
 
   // Reporter and assignee watch their new issue.
@@ -279,7 +281,7 @@ export async function createIssue(
   });
   const created = (await findIssues(tx, eq(issues.id, row!.id)))[0]!;
   await runAutomation(tx, project, actorId, created, 'issue.created', new Set(), new Set());
-  return (await findIssues(tx, eq(issues.id, row!.id)))[0]!;
+  return { issue: (await findIssues(tx, eq(issues.id, row!.id)))[0]!, mentionedUserIds };
 }
 
 const TRACKED_FIELDS = [

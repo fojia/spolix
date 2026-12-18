@@ -47,8 +47,9 @@ https://github.com/user-attachments/assets/cfa77d74-38c9-4bc5-b77d-595076a6ebaa
 - **Automation and integrations** — "when X, do Y" rules, webhooks, API tokens with OpenAPI docs,
   import from Jira (CSV) and Trello (JSON).
 - **Built for AI agents** — an [MCP server](MCP.md) lets Claude Code, Cursor, Devin and other
-  agents read and update issues and the wiki with a user's API token; Markdown import/export
-  on every document and a "Copy for AI" button on issues.
+  agents search and triage issues, manage sprints and update the wiki with a user's API token;
+  Markdown import/export on every document, a "Copy for AI" button on issues, and activity
+  history that shows which changes came from an agent or MCP client.
 - **Access control** — admin, member and guest roles, private projects, invitations, single sign-on
   (OIDC) and LDAP / Active Directory.
 - **Comfortable to use** — English and Russian interface, light and dark themes, keyboard shortcuts
@@ -96,6 +97,9 @@ command above again.
 To update later: `docker compose --profile bundled-db pull && docker compose --profile bundled-db up -d`.
 
 ## Next steps
+
+Using Claude Code, Cursor, Devin or another agent with Spolix? The [MCP guide](MCP.md) covers setup,
+recommended bot users and a first agent workflow.
 
 The [administration guide](ADMIN.md) covers everything beyond the first start:
 
