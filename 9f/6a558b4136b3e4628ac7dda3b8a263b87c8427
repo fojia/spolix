@@ -1,0 +1,155 @@
+.env.example
+  s_857280086863b8::t_d56e9f0e187fea 19-28
+ADMIN.md
+  s_857280086863b8::t_c908d7f0fccb5b 102-105,110-136,310
+CHANGELOG.md
+  s_857280086863b8::t_25f01988d13b4b 13-49,172-175
+UPGRADING.md
+  s_857280086863b8::t_d1700c70ee589c 56-71
+apps/server/drizzle/0028_automation_last_error.sql
+  s_857280086863b8::t_af2da7da3ba946 1-2
+apps/server/drizzle/meta/0028_snapshot.json
+  s_857280086863b8::t_104162d89b901f 1-3862
+apps/server/drizzle/meta/_journal.json
+  s_857280086863b8::t_9e1a13d57ab13b 200-206
+apps/server/src/app.ts
+  s_857280086863b8::t_1b3107f31936e2 27,33,119-120,171-172
+apps/server/src/cli.ts
+  s_857280086863b8::t_6d3fa3fab2a89e 12,221-228,230
+apps/server/src/config.ts
+  s_857280086863b8::t_36db3817c13c6c 31-33
+apps/server/src/db/schema.ts
+  s_857280086863b8::t_14756733498d02 370-371
+apps/server/src/index.ts
+  s_857280086863b8::t_bf3233395bc35d 23-24
+apps/server/src/lib/auth-sweep.ts
+  s_857280086863b8::t_606c9def300bc7 1-29
+apps/server/src/lib/auth.ts
+  s_857280086863b8::t_f0e099947a4b6b 21-24,50-51
+apps/server/src/lib/automation.ts
+  s_857280086863b8::t_22596e8f567c1c 2,6,35-59,79-81,89-101,103-109,122-123
+apps/server/src/lib/collab.ts
+  s_857280086863b8::t_be931bbe5f6d4e 2,236-238
+apps/server/src/lib/issues.ts
+  s_857280086863b8::t_069ac99016e28c 469,476
+apps/server/src/lib/json-depth.ts
+  s_857280086863b8::t_f2c9c512eda0f0 1-33
+apps/server/src/lib/notify.ts
+  s_857280086863b8::t_1841d7c8cb852f 16,19,195,337,339,356,368,374-375,422-423,434,455-456,467
+apps/server/src/lib/ssrf.ts
+  s_857280086863b8::t_09daa61c162fe2 3-4,12-13,121,124,133-145,153-155,157-158,168-262,283,287-288
+apps/server/src/lib/tokens.ts
+  s_857280086863b8::t_f1cec1c5b71894 3,13-20
+apps/server/src/lib/trash.ts
+  s_857280086863b8::t_e8a8cf48b14b97 262-263,300-303
+apps/server/src/lib/view-query.ts
+  s_857280086863b8::t_6823b0a768f6bd 30,32-37,110-115,117-118,120-131,134,140,144,177,216,224-229,239-242,250,325,327,329
+apps/server/src/lib/webhooks.ts
+  s_857280086863b8::t_ca395ac9e2ba58 264-265
+apps/server/src/modules/auth.ts
+  s_857280086863b8::t_7b1fcb97963a50 21,40-47,49-52,89-115,158
+apps/server/src/modules/issues.ts
+  s_857280086863b8::t_238ee8148072eb 187,311-313,341-343,649-650,653-655,664,666-669,678-709
+apps/server/src/modules/mcp.ts
+  s_857280086863b8::t_1cc073902de8ae 964-965
+apps/server/src/modules/notifications.ts
+  s_857280086863b8::t_5dc3e9e490ff7b 7,11,14,19-30,85,104-106,141-143,167-169
+apps/server/src/modules/pages.ts
+  s_857280086863b8::t_dd05aa0a170a9b 221
+apps/server/src/modules/project-config.ts
+  s_857280086863b8::t_4ba671bb302b70 17,67-90,162-169,244-265,391-392,426-433,436-437
+apps/server/src/modules/projects.ts
+  s_857280086863b8::t_5da25b301dcf12 33,233
+apps/server/src/modules/sprints.ts
+  s_857280086863b8::t_02518b6d3c7df3 132,244
+apps/server/src/modules/users.ts
+  s_857280086863b8::t_30255ca9ab2398 17,59-61,134-135,140,182
+apps/server/src/modules/views.ts
+  s_857280086863b8::t_36bbd5ab2f10c6 39,49-50,338-341
+apps/server/src/modules/webhooks.ts
+  s_857280086863b8::t_08343c41113edd 17,62-64,118-121
+apps/server/test/auth-sweep.test.ts
+  s_857280086863b8::t_dd2852cd195dd7 1-38
+apps/server/test/automation.test.ts
+  s_857280086863b8::t_959ab21fc8eada 1-2,4,7,102-369
+apps/server/test/backlinks-privacy.test.ts
+  s_857280086863b8::t_7b2721488a673f 1-72
+apps/server/test/cli.test.ts
+  s_857280086863b8::t_780b5a44d06d3f 155
+apps/server/test/collab-sanitize.test.ts
+  s_857280086863b8::t_3e67a9aec9e3d2 1-84
+apps/server/test/concurrent-admins.test.ts
+  s_857280086863b8::t_79ebc8a7a004b5 1-60
+apps/server/test/email-link.test.ts
+  s_857280086863b8::t_62f884fd370cdb 1-38
+apps/server/test/empty-patch.test.ts
+  s_857280086863b8::t_338760d7342659 1-93
+apps/server/test/json-depth.test.ts
+  s_857280086863b8::t_2ff1f9e9e9b4a7 1-53
+apps/server/test/lib-behavior.test.ts
+  s_857280086863b8::t_dc809edcebbae1 95-108
+apps/server/test/links-activity.test.ts
+  s_857280086863b8::t_776db54310cf13 1-58
+apps/server/test/mcp.test.ts
+  s_857280086863b8::t_1c53ec1312f8cd 277-306,664-693
+apps/server/test/notifications-visibility.test.ts
+  s_857280086863b8::t_6efb2c87f7c41b 1-44
+apps/server/test/password-reset.test.ts
+  s_857280086863b8::t_d8844b74a998b0 2,40,56,70-71,81,100,193-285
+apps/server/test/security-headers.test.ts
+  s_857280086863b8::t_a9ef61bc2df88e 33-51
+apps/server/test/token-hardening.test.ts
+  s_857280086863b8::t_cc329964569d0c 95,107-108
+apps/server/test/trash.test.ts
+  s_857280086863b8::t_6b45fd9f0d64ae 229-246
+apps/server/test/view-query-dates.test.ts
+  s_857280086863b8::t_9ddacbdbf20434 1-109
+apps/server/test/webhook-allow-private.test.ts
+  s_857280086863b8::t_352da59adea74b 1-23
+apps/server/test/webhook-ssrf.test.ts
+  s_857280086863b8::t_435e51aed3fba5 1-2,4-10,126,129,133-337
+apps/web/src/features/issues/issue-discussion.tsx
+  s_857280086863b8::t_66eb2660ebe977 295-296
+apps/web/src/features/projects/project-settings.tsx
+  s_857280086863b8::t_618f0107b95701 38,1005,1007,1091-1122
+apps/web/src/routes/password-reset.tsx
+  s_857280086863b8::t_47409a740e3ae4 133
+apps/web/src/routes/profile.tsx
+  s_857280086863b8::t_b4c96a51fb9660 43-46,157
+compose.yaml
+  s_857280086863b8::t_8f6d7a54c918ab 35-37
+deploy/caddy/Caddyfile
+  s_857280086863b8::t_b05f28962e5a2b 13
+deploy/helm/spolix/Chart.yaml
+  s_857280086863b8::t_85f8e531175b73 5-6
+packages/i18n/src/locales/en/auth.json
+  s_857280086863b8::t_252b142ab0e73e 53-54,87
+packages/i18n/src/locales/en/issues.json
+  s_857280086863b8::t_0159598feaab1f 77-78
+packages/i18n/src/locales/en/projects.json
+  s_857280086863b8::t_cc628ddcfbb274 119-120
+packages/i18n/src/locales/ru/auth.json
+  s_857280086863b8::t_bceb844b9b489b 53-54,87
+packages/i18n/src/locales/ru/issues.json
+  s_857280086863b8::t_23893d9ac81be0 77-78
+packages/i18n/src/locales/ru/projects.json
+  s_857280086863b8::t_872ac7ca950551 119-120
+packages/shared/src/domain.ts
+  s_857280086863b8::t_38a97d1fcae926 824-825,829-833
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f6a558b4136b3e4628ac7dda3b8a263b87c8427",
+  "prompts": {},
+  "sessions": {
+    "s_857280086863b8": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "scandalous-nose",
+        "model": "unknown"
+      },
+      "human_author": "Vladimir Chairkin <vladimir.chairckin@gmail.com>"
+    }
+  }
+}
