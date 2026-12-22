@@ -9,6 +9,7 @@ import { createDb, runMigrations } from './db/client.ts';
 import { attachments, sessions, trashItems, users } from './db/schema.ts';
 import { backupToDirectory } from './lib/backup.ts';
 import { hashPassword } from './lib/crypto.ts';
+import { revokeApiTokens } from './lib/tokens.ts';
 import { collectOrphanedObjects } from './lib/storage-gc.ts';
 import { createStorage, resolveKeyPath, type Storage } from './lib/storage.ts';
 
@@ -217,13 +218,16 @@ export async function resetPassword(emailArg: string | undefined, config: Config
     const [user] = await db.select().from(users).where(eq(users.email, emailArg.toLowerCase())).limit(1);
     if (!user) throw new Error(`User not found: ${emailArg}`);
     const password = randomBytes(12).toString('base64url');
-    await db
-      .update(users)
-      .set({ passwordHash: await hashPassword(password), updatedAt: new Date() })
-      .where(eq(users.id, user.id));
-    await db.delete(sessions).where(eq(sessions.userId, user.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ passwordHash: await hashPassword(password), updatedAt: new Date() })
+        .where(eq(users.id, user.id));
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
+      await revokeApiTokens(tx, user.id);
+    });
     console.log(`New password for ${user.email}: ${password}`);
-    console.log('All existing sessions for this user were revoked.');
+    console.log('All existing sessions and API tokens for this user were revoked.');
   } finally {
     await pool.end();
   }

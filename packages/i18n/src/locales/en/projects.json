@@ -116,7 +116,8 @@
     "addLabel": "Add label",
     "value": "Value",
     "empty": "No rules yet",
-    "triggerFieldHint": "Only when this field changes (optional)"
+    "triggerFieldHint": "Only when this field changes (optional)",
+    "lastRunFailed": "Last run failed: {{error}} · {{time}}"
   },
   "import": {
     "title": "Import issues",

@@ -30,3 +30,22 @@ describe('security headers', () => {
     expect(response.headers['content-security-policy']).toBeUndefined();
   });
 });
+
+describe('HSTS', () => {
+  it('is absent for http APP_URL', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(response.headers['strict-transport-security']).toBeUndefined();
+  });
+
+  it('is present with the default max-age for https APP_URL', async () => {
+    const secure = await useTestApp({ env: { APP_URL: 'https://spolix.example.com' } });
+    const response = await secure.app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(response.headers['strict-transport-security']).toBe('max-age=31536000');
+  });
+
+  it('sends max-age=0 when HSTS_MAX_AGE is 0', async () => {
+    const disabled = await useTestApp({ env: { APP_URL: 'https://spolix.example.com', HSTS_MAX_AGE: '0' } });
+    const response = await disabled.app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(response.headers['strict-transport-security']).toBe('max-age=0');
+  });
+});

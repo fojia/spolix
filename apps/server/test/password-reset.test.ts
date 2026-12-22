@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { passwordResetsIdle } from '../src/modules/auth.ts';
 import { describe, expect, it } from 'vitest';
 import { passwordResets, users } from '../src/db/schema.ts';
 import type { Emailer, EmailMessage } from '../src/lib/email.ts';
@@ -36,6 +37,7 @@ describe('password reset', () => {
       });
       expect(response.statusCode).toBe(204);
     }
+    await passwordResetsIdle();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: ADMIN.email });
     expect(sent[0]!.text).toContain('/reset-password/');
@@ -51,6 +53,7 @@ describe('password reset', () => {
       payload: { email: 'sso@example.com' },
     });
     expect(sso.statusCode).toBe(204);
+    await passwordResetsIdle();
     expect(sent).toHaveLength(0);
   });
 
@@ -64,6 +67,8 @@ describe('password reset', () => {
         payload: { email: ADMIN.email },
       });
       expect(response.statusCode).toBe(204);
+      // The second request must observe the first request's row, so wait for it.
+      await passwordResetsIdle();
     }
     expect(sent).toHaveLength(1);
     expect(await db.select().from(passwordResets)).toHaveLength(1);
@@ -73,6 +78,7 @@ describe('password reset', () => {
     await setupWorkspace(app);
     sent.length = 0;
     await app.inject({ method: 'POST', url: '/api/v1/auth/password-reset', payload: { email: ADMIN.email } });
+    await passwordResetsIdle();
     const token = resetToken();
     const preview = await app.inject({ method: 'GET', url: `/api/v1/auth/password-reset/${token}` });
     expect(preview.statusCode).toBe(200);
@@ -91,6 +97,7 @@ describe('password reset', () => {
     const cookie = await setupWorkspace(app);
     sent.length = 0;
     await app.inject({ method: 'POST', url: '/api/v1/auth/password-reset', payload: { email: ADMIN.email } });
+    await passwordResetsIdle();
     const token = resetToken();
 
     const response = await app.inject({
@@ -181,6 +188,99 @@ describe('password reset', () => {
     });
     expect(login.statusCode).toBe(200);
   });
+});
+
+it('responds 204 promptly even when the emailer never resolves', async () => {
+  let release!: () => void;
+  let signal!: () => void;
+  const sendCalled = new Promise<void>((resolve) => (signal = resolve));
+  const blocking: Emailer = {
+    send: () => {
+      signal();
+      return new Promise<void>((resolve) => (release = resolve));
+    },
+  };
+  const slow = await useTestApp({ emailer: blocking });
+  await setupWorkspace(slow.app);
+  const start = Date.now();
+  const response = await slow.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/password-reset',
+    payload: { email: ADMIN.email },
+  });
+  expect(response.statusCode).toBe(204);
+  expect(Date.now() - start).toBeLessThan(1000);
+  await sendCalled;
+  release();
+  await passwordResetsIdle();
+});
+
+it('password reset revokes the user API tokens, a password change keeps them', async () => {
+  const adminCookie = await setupWorkspace(app);
+  const mkToken = async (cookie: string, name: string) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/tokens',
+      headers: { cookie },
+      payload: { name },
+    });
+    return response.json().token as string;
+  };
+  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+  const me = async (token: string) =>
+    (await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: bearer(token) })).statusCode;
+
+  const invite = await app.inject({
+    method: 'POST',
+    url: '/api/v1/invitations',
+    headers: { cookie: adminCookie },
+    payload: { email: 'other@example.com', workspaceRole: 'member' },
+  });
+  const inviteToken = new URL(invite.json().url).pathname.split('/').pop();
+  const accept = await app.inject({
+    method: 'POST',
+    url: `/api/v1/invitations/by-token/${inviteToken}/accept`,
+    payload: { name: 'Other', password: 'other-password', locale: 'en' },
+  });
+  const otherCookie = sessionCookie(accept);
+  const adminToken = await mkToken(adminCookie, 'admin token');
+  const otherToken = await mkToken(otherCookie, 'other token');
+  expect(await me(adminToken)).toBe(200);
+
+  // A wrong current password must not revoke anything.
+  const wrong = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/me/password',
+    headers: { cookie: adminCookie },
+    payload: { currentPassword: 'wrong-password', newPassword: 'another-password' },
+  });
+  expect(wrong.statusCode).toBe(400);
+  expect(await me(adminToken)).toBe(200);
+
+  // A change proves knowledge of the current password, so integrations keep working.
+  const change = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/me/password',
+    headers: { cookie: adminCookie },
+    payload: { currentPassword: ADMIN.password, newPassword: 'another-password' },
+  });
+  expect(change.statusCode).toBe(204);
+  expect(await me(adminToken)).toBe(200);
+  expect(await me(otherToken)).toBe(200);
+
+  // A reset revokes the account's tokens, but not other users'.
+  sent.length = 0;
+  await app.inject({ method: 'POST', url: '/api/v1/auth/password-reset', payload: { email: ADMIN.email } });
+  await passwordResetsIdle();
+  const token = resetToken();
+  const reset = await app.inject({
+    method: 'POST',
+    url: `/api/v1/auth/password-reset/${token}`,
+    payload: { password: 'final-password' },
+  });
+  expect(reset.statusCode).toBe(204);
+  expect(await me(adminToken)).toBe(401);
+  expect(await me(otherToken)).toBe(200);
 });
 
 describe('password reset without SMTP', async () => {

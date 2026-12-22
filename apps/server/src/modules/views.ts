@@ -36,6 +36,7 @@ import {
 } from '../lib/project-access.ts';
 import { SYSTEM_VIEWS } from '../lib/templates.ts';
 import { compileFilter, compileSort } from '../lib/view-query.ts';
+import { getWorkspace } from './workspace.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
 const viewParams = keyParams.extend({ id: z.uuid() });
@@ -45,7 +46,8 @@ const SPRINT_ONLY = new Set(SYSTEM_VIEWS.filter((v) => v.requires === 'sprints')
 
 export async function runViewQuery(db: Db, project: ProjectRow, userId: string, query: ViewQuery) {
   const fields = new Map((await projectFields(db, project.id)).map((f) => [f.id, f]));
-  const ctx = { userId, fields };
+  const ws = await getWorkspace(db);
+  const ctx = { userId, fields, timeZone: ws?.timeZone ?? 'UTC' };
   const rows = await selectIssues(db)
     .where(and(eq(issues.projectId, project.id), compileFilter(query.filter, ctx)))
     .orderBy(...compileSort(query.sort, ctx))
@@ -333,7 +335,10 @@ export const viewsRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post(
     '/projects/:key/views/run',
-    { schema: { params: keyParams, body: runViewInputSchema, response: { 200: viewResultSchema } } },
+    {
+      config: { readScope: true },
+      schema: { params: keyParams, body: runViewInputSchema, response: { 200: viewResultSchema } },
+    },
     async (request) => {
       const { project, user } = await requireProject(request, request.params, 'project.view');
       return runViewQuery(app.db, project, user.id, request.body.query);

@@ -20,6 +20,8 @@ const app = await buildApp({
   authRateLimit: config.AUTH_RATE_LIMIT,
   emailer: null,
 });
+process.on('unhandledRejection', (reason) => app.log.error({ err: reason }, 'Unhandled promise rejection'));
+
 const emailQueue = await startEmailQueue(config, app.log);
 if (emailQueue) app.emailer = emailQueue.emailer;
 

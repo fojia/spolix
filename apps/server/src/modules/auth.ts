@@ -18,6 +18,7 @@ import { findOrProvisionExternalUser } from '../lib/provisioning.ts';
 import { hashPassword, hashToken, verifyPassword } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { issuePasswordReset } from '../lib/password-reset.ts';
+import { revokeApiTokens } from '../lib/tokens.ts';
 import { clearSessionCookie, createSession, setSessionCookie } from '../lib/sessions.ts';
 import { buildMe } from './workspace.ts';
 
@@ -36,7 +37,19 @@ function resetTokenCondition(token: string) {
   );
 }
 
+/** Background password-reset issuance, drained on shutdown so tests and restarts don't race the pool. */
+const pendingResets = new Set<Promise<void>>();
+
+/** Waits for password-reset issuance already queued (test seam, like webhooksIdle). */
+export function passwordResetsIdle() {
+  return Promise.all([...pendingResets]);
+}
+
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.addHook('onClose', async () => {
+    await Promise.all([...pendingResets]);
+  });
+
   app.post(
     '/auth/login',
     {
@@ -73,22 +86,33 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
     '/auth/password-reset',
     { config: { rateLimit: {} }, schema: { body: passwordResetRequestSchema } },
     async (request, reply) => {
-      const [user] = await app.db.select().from(users).where(eq(users.email, request.body.email)).limit(1);
-      if (app.emailer && user?.isActive && user.passwordHash) {
-        const [recent] = await app.db
-          .select({ id: passwordResets.id })
-          .from(passwordResets)
-          .where(
-            and(
-              eq(passwordResets.userId, user.id),
-              isNull(passwordResets.usedAt),
-              gt(passwordResets.expiresAt, new Date()),
-              gt(passwordResets.createdAt, new Date(Date.now() - 60_000)),
-            ),
-          )
-          .limit(1);
-        if (!recent) await issuePasswordReset(app, user, RESET_TTL, 'short');
-      }
+      // Uniform timing: the response never depends on whether the account exists.
+      const email = request.body.email;
+      const log = request.log;
+      const task = (async () => {
+        try {
+          const [user] = await app.db.select().from(users).where(eq(users.email, email)).limit(1);
+          if (app.emailer && user?.isActive && user.passwordHash) {
+            const [recent] = await app.db
+              .select({ id: passwordResets.id })
+              .from(passwordResets)
+              .where(
+                and(
+                  eq(passwordResets.userId, user.id),
+                  isNull(passwordResets.usedAt),
+                  gt(passwordResets.expiresAt, new Date()),
+                  gt(passwordResets.createdAt, new Date(Date.now() - 60_000)),
+                ),
+              )
+              .limit(1);
+            if (!recent) await issuePasswordReset(app, user, RESET_TTL, 'short');
+          }
+        } catch (error) {
+          log.warn({ err: error }, 'password reset request failed');
+        }
+      })();
+      pendingResets.add(task);
+      void task.finally(() => pendingResets.delete(task));
       return reply.status(204).send();
     },
   );
@@ -131,6 +155,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
           .delete(passwordResets)
           .where(and(eq(passwordResets.userId, user.id), isNull(passwordResets.usedAt)));
         await tx.delete(sessions).where(eq(sessions.userId, user.id));
+        await revokeApiTokens(tx, user.id);
         return user.id;
       });
       app.events.revoke({ userId });

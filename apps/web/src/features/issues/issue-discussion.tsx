@@ -292,6 +292,8 @@ function History({ details, project }: { details: IssueDetails; project: Project
         return [t('activity.commented', { actor })];
       case 'link.added':
         return [t('activity.linked', { actor, target: payload.target ?? '' })];
+      case 'link.removed':
+        return [t('activity.unlinked', { actor, target: payload.target ?? '' })];
       case 'issue.updated':
         return Object.entries(payload.changes ?? {}).flatMap(([field, change]) => {
           if (field === 'title') return [t('activity.renamed', { actor })];

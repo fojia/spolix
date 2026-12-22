@@ -259,6 +259,8 @@ async function restoreIssueSnapshot(tx: Tx, project: ProjectRow, actorId: string
     tx.select({ id: users.id }).from(users).where(isNull(users.deletedAt)),
   ]);
   const statusIds = new Set(statusRows.map((row) => row.id));
+  const statusById = new Map(statusRows.map((row) => [row.id, row]));
+  const userIds = new Set(userRows.map((row) => row.id));
   const typesById = new Map(typeRows.map((row) => [row.id, row]));
   const defaultStatus = statusRows[0];
   const defaultType = (level: string) =>
@@ -295,6 +297,10 @@ async function restoreIssueSnapshot(tx: Tx, project: ProjectRow, actorId: string
       row.parentId = null;
       if (originalLevel === 'subtask') row.typeId = defaultType('standard')!.id;
     }
+    // User deletion unassigns open issues; mirror that for assignees deleted since the snapshot.
+    const assigneeId = row.assigneeId as string | null;
+    if (assigneeId && !userIds.has(assigneeId) && statusById.get(row.statusId as string)?.category !== 'done')
+      row.assigneeId = null;
     return row;
   });
 
@@ -305,7 +311,6 @@ async function restoreIssueSnapshot(tx: Tx, project: ProjectRow, actorId: string
 
   const labelIds = new Set(labelRows.map((row) => row.id));
   const fieldIds = new Set(fieldRows.map((row) => row.id));
-  const userIds = new Set(userRows.map((row) => row.id));
   const linkEndpointIds = [
     ...new Set(
       tableRows(snapshot, 'issue_links').flatMap((row) => [row.sourceId as string, row.targetId as string]),

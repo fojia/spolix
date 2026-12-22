@@ -92,6 +92,7 @@ describe('API token hardening', () => {
 
   it('keeps session-only operations unavailable to write tokens', async () => {
     const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
     const token = await createToken(admin.cookie, { scope: 'write' });
     const attempts: [string, string, unknown][] = [
       ['POST', '/api/v1/auth/tokens', { name: 'replacement' }],
@@ -103,6 +104,8 @@ describe('API token hardening', () => {
       ],
       ['POST', `/api/v1/users/${member.id}/password-reset`, {}],
       ['POST', '/api/v1/invitations', { email: 'token-user@example.com', workspaceRole: 'member' }],
+      ['PATCH', `/api/v1/users/${member.id}`, { workspaceRole: 'member' }],
+      ['DELETE', '/api/v1/projects/WEB', { confirmKey: 'WEB' }],
     ];
     for (const [method, url, payload] of attempts) {
       const response = await app.inject({

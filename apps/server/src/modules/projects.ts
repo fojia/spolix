@@ -30,7 +30,7 @@ import {
   users,
   views,
 } from '../db/schema.ts';
-import { requireAuth } from '../lib/auth.ts';
+import { requireAuth, requireSession } from '../lib/auth.ts';
 import { projectFields, toFieldDto } from '../lib/custom-fields.ts';
 import { toProjectDto, toSprintDto } from '../lib/dto.ts';
 import { AppError } from '../lib/errors.ts';
@@ -230,7 +230,7 @@ export const projectsRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request, reply) => {
-      const { user } = requireAuth(request);
+      const { user } = requireSession(request);
       if (!canWorkspace(user.workspaceRole, 'workspace.manage')) throw new AppError('FORBIDDEN');
       const { project } = await requireProject(request, request.params, 'project.view', {
         allowArchived: true,

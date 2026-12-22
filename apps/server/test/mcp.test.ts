@@ -274,6 +274,36 @@ describe('MCP endpoint', () => {
 
     const got = await read('tools/call', { name: 'get_issue', arguments: { key: 'WEB-1' } });
     expect((got.body.result as { content: { text: string }[] }).content[0]!.text).toContain('Readable');
+
+    const listed = await read('tools/call', { name: 'list_issues', arguments: { projectKey: 'WEB' } });
+    const listedText = (listed.body.result as { content: { text: string }[] }).content[0]!.text;
+    expect(listedText).toContain('Readable');
+  });
+
+  it('lets read-scoped tokens run view queries but not writes over REST', async () => {
+    const { admin } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    await admin.ok('POST', '/projects/WEB/issues', { title: 'Queryable' });
+    const token = await admin.ok('POST', '/auth/tokens', { name: 'reader', scope: 'read' });
+    const bearer = { authorization: `Bearer ${token.token}` };
+
+    const run = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects/WEB/views/run',
+      headers: bearer,
+      payload: { query: {} },
+    });
+    expect(run.statusCode).toBe(200);
+    expect(JSON.stringify(run.json())).toContain('Queryable');
+
+    const write = await app.inject({
+      method: 'POST',
+      url: '/api/v1/projects/WEB/issues',
+      headers: bearer,
+      payload: { title: 'Nope' },
+    });
+    expect(write.statusCode).toBe(403);
+    expect(write.json().error.code).toBe('TOKEN_READ_ONLY');
   });
 
   it('rejects crafted write-tool calls from read-scoped tokens', async () => {
@@ -629,6 +659,36 @@ describe('activity provenance', () => {
     expect(
       history.json().activity.find((row: { action: string }) => row.action === 'issue.created').via,
     ).toBe('mcp:tést');
+  });
+
+  it('marks issue moves with a status patch performed with agent tokens', async () => {
+    const { admin } = await setupTeam(app);
+    const project = await createProject(admin, 'WEB');
+    const done = project.statuses.find((s: { category: string }) => s.category === 'done');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', { title: 'Move me' });
+    const tokenResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/tokens',
+      headers: { cookie: admin.cookie },
+      payload: { name: 'move-agent', scope: 'write', agent: true, expiresInDays: null },
+    });
+    const token = tokenResponse.json().token as string;
+
+    const moved = await app.inject({
+      method: 'POST',
+      url: `/api/v1/issues/${issue.key}/move`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { patch: { statusId: done.id } },
+    });
+    expect(moved.statusCode).toBe(200);
+
+    const history = await admin.ok('GET', `/issues/${issue.key}/activity`);
+    const update = history.activity.find(
+      (row: { action: string; payload: { changes?: object } }) =>
+        row.action === 'issue.updated' && row.payload.changes && 'statusId' in row.payload.changes,
+    );
+    expect(update).toBeTruthy();
+    expect(update.via).toBe('agent');
   });
 
   it('marks wiki page versions created or edited through MCP and with agent tokens', async () => {

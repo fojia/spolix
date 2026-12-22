@@ -367,6 +367,8 @@ export const automationRules = pgTable(
     triggerEvent: text({ enum: AUTOMATION_TRIGGERS }).notNull(),
     triggerField: text(),
     actions: jsonb().$type<AutomationAction[]>().notNull(),
+    lastError: text(),
+    lastErrorAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.projectId)],

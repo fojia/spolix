@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { webhookDeliveries, webhooks } from '../db/schema.ts';
 import { AppError } from '../lib/errors.ts';
 import { requireProject } from '../lib/project-access.ts';
-import { checkWebhookUrl } from '../lib/ssrf.ts';
+import { checkWebhookUrl, checkWebhookUrlFormat } from '../lib/ssrf.ts';
 import { createWebhookDelivery, redeliverWebhookPayload } from '../lib/webhooks.ts';
 
 const keyParams = z.object({ key: z.string().min(1).max(10) });
@@ -59,8 +59,9 @@ export const webhooksRoutes: FastifyPluginAsyncZod = async (app) => {
    * would never succeed at delivery anyway.
    */
   function assertUrlAllowed(url: string) {
-    if (app.config.WEBHOOKS_ALLOW_PRIVATE_NETWORKS) return;
-    const reason = checkWebhookUrl(url);
+    const reason = app.config.WEBHOOKS_ALLOW_PRIVATE_NETWORKS
+      ? checkWebhookUrlFormat(url)
+      : checkWebhookUrl(url);
     if (reason) throw new AppError('VALIDATION_ERROR', { field: 'url', reason });
   }
 
@@ -114,6 +115,10 @@ export const webhooksRoutes: FastifyPluginAsyncZod = async (app) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
       if (request.body.url !== undefined) assertUrlAllowed(request.body.url);
       const { enabled, ...rest } = request.body;
+      if (!Object.keys(request.body).length) {
+        const hook = await requireHook(app, project.id, request.params.id);
+        return toDto(hook);
+      }
       const [row] = await app.db
         .update(webhooks)
         .set({ ...rest, ...(enabled !== undefined && { enabled }) })

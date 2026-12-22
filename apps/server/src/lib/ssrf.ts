@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 
 /**
  * SSRF guard for outbound webhook delivery.
@@ -7,9 +9,8 @@ import { isIP } from 'node:net';
  * Webhook targets must be public http(s) URLs. The check is two-layered:
  * a synchronous static check (scheme + literal IP) used at registration time,
  * and a DNS-resolution check enforced on every delivery attempt and every
- * redirect hop. DNS rebinding between resolution and connect remains a
- * theoretical residual risk: closing it would require connecting to the
- * validated IP with a manual SNI/Host, which undici does not support simply.
+ * redirect hop. Resolution and connection are pinned together through a custom
+ * `lookup`, so DNS rebinding between validation and connect is not possible.
  */
 
 function parseIpv4(ip: string): number[] | null {
@@ -117,11 +118,10 @@ export function isPrivateIp(ip: string): boolean {
 }
 
 /**
- * Synchronous webhook URL check: http(s) scheme and no private IP literal.
- * Hostnames pass here and are validated after DNS resolution at delivery time.
+ * Webhook URL format check: valid URL, http(s) scheme, no embedded credentials.
  * Returns an error reason or null when the URL passes.
  */
-export function checkWebhookUrl(raw: string): string | null {
+export function checkWebhookUrlFormat(raw: string): string | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -130,8 +130,19 @@ export function checkWebhookUrl(raw: string): string | null {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return `scheme must be http or https`;
   if (url.username || url.password) return 'credentials in the URL are not allowed';
-  const host = url.hostname;
-  if (!host) return 'missing host';
+  if (!url.hostname) return 'missing host';
+  return null;
+}
+
+/**
+ * Synchronous webhook URL check: format rules plus no private IP literal.
+ * Hostnames pass here and are validated after DNS resolution at delivery time.
+ * Returns an error reason or null when the URL passes.
+ */
+export function checkWebhookUrl(raw: string): string | null {
+  const formatError = checkWebhookUrlFormat(raw);
+  if (formatError) return formatError;
+  const host = new URL(raw).hostname;
   if (isIP(host) || (host.startsWith('[') && host.endsWith(']'))) {
     if (isPrivateIp(host)) return 'host is a private or reserved IP address';
   }
@@ -139,16 +150,12 @@ export function checkWebhookUrl(raw: string): string | null {
 }
 
 /**
- * Full delivery-time check: static rules plus DNS resolution.
- * Any private resolved address rejects the target — one public A record does
- * not clear a hostname that also resolves to a private one.
+ * DNS resolution with the private-address rejection: any private resolved address
+ * rejects the host — one public A record does not clear a hostname that also
+ * resolves to a private one.
  */
-export async function assertPublicWebhookTarget(raw: string): Promise<void> {
-  const staticError = checkWebhookUrl(raw);
-  if (staticError) throw new Error(staticError);
-  const host = new URL(raw).hostname;
-  if (isIP(host) || (host.startsWith('[') && host.endsWith(']'))) return;
-  let addresses: { address: string }[];
+export async function resolvePublicAddresses(host: string): Promise<{ address: string; family: number }[]> {
+  let addresses: { address: string; family: number }[];
   try {
     addresses = await lookup(host, { all: true, verbatim: true });
   } catch {
@@ -158,6 +165,101 @@ export async function assertPublicWebhookTarget(raw: string): Promise<void> {
   if (addresses.some((a) => isPrivateIp(a.address))) {
     throw new Error('host resolves to a private or reserved IP address');
   }
+  return addresses;
+}
+
+export type PinnedFetchInit = {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+};
+
+/**
+ * fetch() over node:http(s) whose DNS validation happens inside the socket's own
+ * `lookup`: exactly the validated addresses are connected to, while the Host header
+ * and TLS SNI/cert verification keep using the hostname. The response body is
+ * discarded unread — delivery only needs the status and redirect Location.
+ */
+export function pinnedFetch(
+  rawUrl: string,
+  init: PinnedFetchInit = {},
+  resolve: typeof resolvePublicAddresses = resolvePublicAddresses,
+): Promise<Response> {
+  return new Promise<Response>((resolvePromise, reject) => {
+    const url = new URL(rawUrl);
+    const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const pinnedLookup = (
+      host: string,
+      options: { all?: boolean; family?: number },
+      callback: (err: Error | null, address?: string, family?: number) => void,
+    ) => {
+      resolve(host).then(
+        (addresses) => {
+          const filtered =
+            options.family === 4 || options.family === 6
+              ? addresses.filter((a) => a.family === options.family)
+              : addresses;
+          if (!filtered.length) {
+            callback(new Error('host does not resolve'));
+            return;
+          }
+          if (options.all) callback(null, filtered as never);
+          else callback(null, filtered[0]!.address, filtered[0]!.family);
+        },
+        (err: Error) => callback(err),
+      );
+    };
+    const headers = { ...init.headers };
+    const hasHeader = (name: string) => Object.keys(headers).some((h) => h.toLowerCase() === name);
+    // Match what global fetch used to send; some receivers reject requests without a User-Agent.
+    if (!hasHeader('user-agent')) headers['user-agent'] = 'node';
+    if (!hasHeader('accept')) headers['accept'] = '*/*';
+    if (init.body !== undefined && !hasHeader('content-length'))
+      headers['content-length'] = String(Buffer.byteLength(init.body));
+    const request = requestFn(
+      url,
+      { method: init.method ?? 'GET', headers, agent: false, lookup: pinnedLookup as never },
+      (message) => {
+        message.on('error', () => {});
+        let received = 0;
+        // Drain without consuming: flowing the data lets the receiver finish cleanly,
+        // while the cap destroys the socket when a body never ends.
+        message.on('data', (chunk: Buffer) => {
+          received += chunk.length;
+          if (received > 64 * 1024) message.destroy();
+        });
+        try {
+          const responseHeaders = new Headers();
+          for (const [name, value] of Object.entries(message.headers)) {
+            if (value === undefined) continue;
+            responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : value);
+          }
+          resolvePromise(new Response(null, { status: message.statusCode ?? 0, headers: responseHeaders }));
+        } catch (error) {
+          reject(error);
+        }
+      },
+    );
+    // Stays attached for the request's whole life: late socket errors must never be unhandled.
+    request.on('error', reject);
+    const signal = init.signal;
+    if (signal) {
+      if (signal.aborted) {
+        request.destroy();
+        reject(signal.reason);
+        return;
+      }
+      const onAbort = () => {
+        request.destroy();
+        reject(signal.reason);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      request.on('close', () => signal.removeEventListener('abort', onAbort));
+    }
+    if (init.body !== undefined) request.write(init.body);
+    request.end();
+  });
 }
 
 export type GuardedFetchOptions = {
@@ -178,11 +280,12 @@ export async function guardedFetch(
   init: RequestInit,
   options: GuardedFetchOptions,
 ): Promise<Response> {
-  const fetchFn = options.fetchFn ?? fetch;
+  const fetchFn = options.fetchFn ?? (options.allowPrivate ? fetch : (pinnedFetch as typeof fetch));
   const maxRedirects = options.maxRedirects ?? 3;
   let current = url;
   for (let hop = 0; ; hop++) {
-    if (!options.allowPrivate) await assertPublicWebhookTarget(current);
+    const staticError = options.allowPrivate ? checkWebhookUrlFormat(current) : checkWebhookUrl(current);
+    if (staticError) throw new Error(staticError);
     const response = await fetchFn(current, { ...init, redirect: 'manual' });
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;
     const location = response.headers.get('location');

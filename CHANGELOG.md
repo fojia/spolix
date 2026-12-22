@@ -10,6 +10,43 @@ in [UPGRADING.md](UPGRADING.md).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
+### Security
+
+- **Breaking:** write endpoints `PATCH /users/:id` and `DELETE /projects/:key` now require a session; API tokens (of any scope) receive `403 SESSION_REQUIRED`.
+- **Breaking:** resetting a password (through a reset link or `cli reset-password`) now revokes all of the user's API tokens along with their sessions; tokens must be reissued afterwards. Changing the password on the profile page keeps them.
+- Webhook delivery DNS resolution and connection are now pinned together: the socket connects only to addresses validated as public in the connection's own lookup, closing the DNS-rebinding residual risk.
+- Request JSON nested deeper than 256 levels is rejected with a validation error instead of overflowing recursive validators.
+- `strict-transport-security` is now sent by the app when `APP_URL` is https (configurable via `HSTS_MAX_AGE`); the sample Caddyfile no longer adds its own header.
+- Backlinks on issues and wiki pages no longer reveal keys and titles of issues or pages from private projects the reader cannot access.
+- Notifications mentioning an issue are hidden from the list and unread counters once the recipient loses access to the issue's project.
+- Collaborative editing now strips `javascript:`/`data:` link URLs from the stored document mirror, like the REST write path already did.
+- Webhook URLs are validated for scheme and embedded credentials even when `WEBHOOKS_ALLOW_PRIVATE_NETWORKS=true`; only the private-address check is skipped now.
+- A failing webhook delivery attempt no longer crashes the server process, and stray unhandled promise rejections are logged instead of terminating the process.
+- Expired sessions and stale password-reset rows are now purged hourly.
+
+### Fixed
+
+- Removing an issue link now records a `link.removed` activity entry and notifies both sides of the link; duplicate link creation is silent instead of recording phantom activity.
+- Automation rules that fail at runtime now record the failure (`lastError`, visible in project settings) instead of vanishing silently; editing the rule or a later successful run clears it.
+- Password-reset requests now respond immediately instead of waiting for the email send, removing the account-dependent timing signal.
+- Read-only API tokens can now use `POST /api/v1/projects/:key/views/run` and the MCP `list_issues` tool; both are pure queries but were rejected by the write-method blanket rule.
+- Empty PATCH bodies on statuses, issue types, labels, automation rules, sprints and webhooks return the unchanged resource instead of a 500; renaming a label to an existing name is a validation error instead of a 500.
+- Changing a status's category now fixes `completedAt` on its issues: set when the status becomes a done category, cleared when it leaves it — issues no longer vanish from or stick to the default board filters.
+- Date filters in views (`due before today`, relative `±Nd`, custom date fields) resolve calendar days in the workspace time zone instead of UTC, and invalid date values are a 400 instead of a database error.
+- A broken automation rule (deleted label or status, unassignable user, disabled feature) no longer fails the issue create/update that triggered it; the rule is skipped and other rules still apply.
+- Several automation rules firing on the same change no longer overwrite each other's results.
+- Activity provenance (`via`) is now recorded for issue moves, bulk updates and the issue updates caused by sprint completion — agent/MCP actions are visible in history there too.
+- Notification email links are well-formed when `APP_URL` ends with a trailing slash.
+- Restoring an open issue from the trash no longer re-assigns it to a user deleted in the meantime.
+- Concurrent admin demotions/deletions are serialized so the workspace cannot end up without an active admin.
+
+### Changed
+
+- `HSTS_MAX_AGE` (default 31536000) controls the HSTS max-age; `0` sends `max-age=0` which makes browsers forget the policy.
+- `COOKIE_SECURE` and `AUTH_RATE_LIMIT` are now passed through by `compose.yaml` and documented; an empty `COOKIE_SECURE` derives the flag from the `APP_URL` scheme as before.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added
@@ -132,7 +169,10 @@ First public release.
 - Webhook events `comment.updated` and `comment.deleted`.
 - Bundled third-party license file in the web build.
 
-[Unreleased]: https://github.com/fojia/spolix/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/fojia/spolix/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fojia/spolix/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/fojia/spolix/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/fojia/spolix/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fojia/spolix/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fojia/spolix/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fojia/spolix/releases/tag/v0.1.0

@@ -218,7 +218,7 @@ export const pagesRoutes: FastifyPluginAsyncZod = async (app) => {
         .where(eq(documents.id, page.documentId))
         .limit(1);
       const [backlinks, linkedIssueRows] = await Promise.all([
-        backlinksOfDocument(app.db, page.documentId, user.workspaceRole === 'guest'),
+        backlinksOfDocument(app.db, page.documentId, user),
         app.db
           .select({
             key: sql<string>`${projects.key} || '-' || ${issues.number}`,

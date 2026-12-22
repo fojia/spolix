@@ -99,34 +99,41 @@ callback derive from it, and it is also used to validate the browser Origin of A
 websockets. When OIDC is enabled, re-register `https://<domain>/api/v1/auth/oidc/callback` at the
 identity provider after switching domains.
 
+When `APP_URL` is `https://`, responses include `Strict-Transport-Security` with `HSTS_MAX_AGE`
+seconds (one year by default), so browsers keep using HTTPS once they have seen the domain. If your
+proxy already sends this header, drop one of the two.
+
 ## Configuration reference
 
 All settings are environment variables in `.env`; `.env.example` documents each of them.
 
-| Variable                          | Default                 | Description                                                                             |
-| --------------------------------- | ----------------------- | --------------------------------------------------------------------------------------- |
-| `SPOLIX_IMAGE`                    | `ghcr.io/fojia/spolix`  | Image to deploy                                                                         |
-| `SPOLIX_VERSION`                  | `latest`                | Image tag to deploy; pin a release (e.g. `0.1.0`) to upgrade deliberately               |
-| `POSTGRES_PASSWORD`               | — (bundled mode)        | Password for the bundled PostgreSQL                                                     |
-| `DATABASE_URL`                    | bundled PostgreSQL URL  | External PostgreSQL URL; unset when using `--profile bundled-db`                        |
-| `APP_URL`                         | `http://localhost:8080` | Public URL; invitation links, default OIDC callback. `https://` secures cookies         |
-| `APP_PORT`                        | `8080`                  | Port published on the host                                                              |
-| `TRUST_PROXY`                     | `false`                 | Set `true` behind a reverse proxy                                                       |
-| `LOG_LEVEL`                       | `info`                  | `fatal` … `trace`                                                                       |
-| `STORAGE_DRIVER`                  | `local`                 | Attachment storage backend: `local` or `s3`                                             |
-| `S3_BUCKET`                       | —                       | Bucket for attachments when `STORAGE_DRIVER=s3` (created automatically)                 |
-| `S3_ENDPOINT`                     | empty (AWS S3)          | Endpoint for S3-compatible storage                                                      |
-| `S3_REGION`                       | `us-east-1`             | S3 region/signing region                                                                |
-| `ATTACHMENT_MAX_MB`               | `25`                    | Maximum attachment size                                                                 |
-| `TRASH_RETENTION_DAYS`            | `30`                    | Days deleted issues/pages stay restorable before automatic purging                      |
-| `BACKUP_KEEP`                     | `7`                     | Daily backups kept by the opt-in `backup` compose service                               |
-| `BACKUP_BEFORE_MIGRATION`         | `false`                 | Write a backup before applying migrations at startup                                    |
-| `UPDATE_CHECK`                    | `true`                  | Ask GitHub once a day whether a newer release exists; shown to admins                   |
-| `WEBHOOKS_ALLOW_PRIVATE_NETWORKS` | `false`                 | Allow webhook delivery to private/loopback addresses (SSRF protection is on by default) |
-| `METRICS_TOKEN`                   | —                       | Enables `/metrics`; bearer token, minimum 16 characters                                 |
-| `SMTP_HOST` … `SMTP_FROM`         | empty (email disabled)  | Outgoing email for invitations and notifications, see [Email](#email-smtp)              |
-| `OIDC_ALLOWED_DOMAINS`            | empty (no restriction)  | Comma-separated exact email domains allowed to create SSO accounts                      |
-| `OIDC_AUTO_PROVISION`             | `true`                  | Whether verified SSO identities without an existing account may join automatically      |
+| Variable                          | Default                 | Description                                                                                           |
+| --------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `SPOLIX_IMAGE`                    | `ghcr.io/fojia/spolix`  | Image to deploy                                                                                       |
+| `SPOLIX_VERSION`                  | `latest`                | Image tag to deploy; pin a release (e.g. `0.1.0`) to upgrade deliberately                             |
+| `POSTGRES_PASSWORD`               | — (bundled mode)        | Password for the bundled PostgreSQL                                                                   |
+| `DATABASE_URL`                    | bundled PostgreSQL URL  | External PostgreSQL URL; unset when using `--profile bundled-db`                                      |
+| `APP_URL`                         | `http://localhost:8080` | Public URL; invitation links, default OIDC callback. `https://` secures cookies                       |
+| `APP_PORT`                        | `8080`                  | Port published on the host                                                                            |
+| `TRUST_PROXY`                     | `false`                 | Set `true` behind a reverse proxy                                                                     |
+| `COOKIE_SECURE`                   | derived from `APP_URL`  | Override the `Secure` flag on session cookies (`true`/`false`)                                        |
+| `AUTH_RATE_LIMIT`                 | `10`                    | Max auth attempts per IP per minute; needs correct `TRUST_PROXY` or all users share one bucket        |
+| `HSTS_MAX_AGE`                    | `31536000`              | HSTS max-age in seconds, sent only when `APP_URL` is `https://`; `0` makes browsers forget the policy |
+| `LOG_LEVEL`                       | `info`                  | `fatal` … `trace`                                                                                     |
+| `STORAGE_DRIVER`                  | `local`                 | Attachment storage backend: `local` or `s3`                                                           |
+| `S3_BUCKET`                       | —                       | Bucket for attachments when `STORAGE_DRIVER=s3` (created automatically)                               |
+| `S3_ENDPOINT`                     | empty (AWS S3)          | Endpoint for S3-compatible storage                                                                    |
+| `S3_REGION`                       | `us-east-1`             | S3 region/signing region                                                                              |
+| `ATTACHMENT_MAX_MB`               | `25`                    | Maximum attachment size                                                                               |
+| `TRASH_RETENTION_DAYS`            | `30`                    | Days deleted issues/pages stay restorable before automatic purging                                    |
+| `BACKUP_KEEP`                     | `7`                     | Daily backups kept by the opt-in `backup` compose service                                             |
+| `BACKUP_BEFORE_MIGRATION`         | `false`                 | Write a backup before applying migrations at startup                                                  |
+| `UPDATE_CHECK`                    | `true`                  | Ask GitHub once a day whether a newer release exists; shown to admins                                 |
+| `WEBHOOKS_ALLOW_PRIVATE_NETWORKS` | `false`                 | Allow webhook delivery to private/loopback addresses (SSRF protection is on by default)               |
+| `METRICS_TOKEN`                   | —                       | Enables `/metrics`; bearer token, minimum 16 characters                                               |
+| `SMTP_HOST` … `SMTP_FROM`         | empty (email disabled)  | Outgoing email for invitations and notifications, see [Email](#email-smtp)                            |
+| `OIDC_ALLOWED_DOMAINS`            | empty (no restriction)  | Comma-separated exact email domains allowed to create SSO accounts                                    |
+| `OIDC_AUTO_PROVISION`             | `true`                  | Whether verified SSO identities without an existing account may join automatically                    |
 
 OIDC and LDAP variables are described in their own sections below.
 
@@ -300,6 +307,7 @@ comes back — the command is the same as above, only `DATABASE_URL` points at t
 ```sh
 # Set a new password for a user (printed once)
 docker compose exec app node /app/dist/cli.js reset-password --email admin@example.com
+# Note: like any password reset, this revokes the user's existing API tokens and sessions
 
 # Alternatively, use the "Reset password" action on the admin users page: it generates
 # a one-time link valid for 24 hours and works without SMTP

@@ -152,7 +152,7 @@ describe('ops CLI', () => {
       const reset = await runMain(['reset-password', '--email', 'cli@example.com'], env);
       expect(reset.code).toBe(0);
       expect(reset.stdout).toContain('New password for cli@example.com:');
-      expect(reset.stdout).toContain('sessions for this user were revoked');
+      expect(reset.stdout).toContain('sessions and API tokens for this user were revoked');
       const { pool: passwords } = createDb(databaseUrl);
       const { rows: userRows } = await passwords.query(
         `select password_hash as hash from users where email = 'cli@example.com'`,

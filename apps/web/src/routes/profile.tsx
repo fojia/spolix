@@ -40,7 +40,10 @@ export function ProfilePage() {
   });
   const changePassword = useMutation({
     mutationFn: (input: ChangePasswordInput) => api('/auth/me/password', { method: 'POST', body: input }),
-    onSuccess: () => setPasswords({ currentPassword: '', newPassword: '' }),
+    onSuccess: () => {
+      setPasswords({ currentPassword: '', newPassword: '' });
+      void queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
+    },
   });
   const updateEmailNotifications = useMutation({
     mutationFn: (input: UpdateMeInput) => api<Me>('/auth/me', { method: 'PATCH', body: input }),
@@ -151,6 +154,7 @@ export function ProfilePage() {
               value={passwords.newPassword}
               onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
             />
+            <p className="text-sm text-muted-foreground">{t('profile.changePasswordHint')}</p>
             <FormError>{errorMessage(changePassword.error)}</FormError>
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={changePassword.isPending}>

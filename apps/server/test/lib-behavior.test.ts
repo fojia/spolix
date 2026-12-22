@@ -92,3 +92,17 @@ describe('storage edge behavior', () => {
     await expect(storage.delete('nothing.txt')).rejects.toThrow();
   });
 });
+
+describe('COOKIE_SECURE config', () => {
+  it('treats an empty string as unset and derives from APP_URL', () => {
+    const base = { DATABASE_URL: TEST_DATABASE_URL, NODE_ENV: 'test' } as NodeJS.ProcessEnv;
+    expect(loadConfig({ ...base, COOKIE_SECURE: '' }).COOKIE_SECURE).toBe(false);
+    expect(loadConfig({ ...base, COOKIE_SECURE: '', APP_URL: 'https://x.example.com' }).COOKIE_SECURE).toBe(
+      true,
+    );
+    expect(loadConfig({ ...base, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+    expect(
+      loadConfig({ ...base, COOKIE_SECURE: 'false', APP_URL: 'https://x.example.com' }).COOKIE_SECURE,
+    ).toBe(false);
+  });
+});

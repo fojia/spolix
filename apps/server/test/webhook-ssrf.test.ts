@@ -1,5 +1,13 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { assertPublicWebhookTarget, checkWebhookUrl, guardedFetch, isPrivateIp } from '../src/lib/ssrf.ts';
+import {
+  checkWebhookUrl,
+  guardedFetch,
+  isPrivateIp,
+  pinnedFetch,
+  resolvePublicAddresses,
+} from '../src/lib/ssrf.ts';
 import { createProject, setupTeam, useTestApp } from './helpers.ts';
 
 describe('isPrivateIp', () => {
@@ -115,19 +123,218 @@ describe('checkWebhookUrl', () => {
   });
 });
 
-describe('assertPublicWebhookTarget', () => {
-  it('rejects private literals without DNS', async () => {
-    await expect(assertPublicWebhookTarget('http://127.0.0.1/')).rejects.toThrow('private');
-    await expect(assertPublicWebhookTarget('http://[::1]/')).rejects.toThrow('private');
-  });
-
+describe('resolvePublicAddresses', () => {
   it('rejects hostnames resolving to private addresses', async () => {
     // localhost resolves to 127.0.0.1/::1 via the system resolver — no network needed.
-    await expect(assertPublicWebhookTarget('http://localhost:8080/hook')).rejects.toThrow('private');
+    await expect(resolvePublicAddresses('localhost')).rejects.toThrow('private');
   });
 
   it('rejects unresolvable hostnames', async () => {
-    await expect(assertPublicWebhookTarget('http://nonexistent.invalid.example/hook')).rejects.toThrow();
+    await expect(resolvePublicAddresses('nonexistent.invalid.example')).rejects.toThrow('does not resolve');
+  });
+
+  it('rejects private literals through checkWebhookUrl without DNS', () => {
+    expect(checkWebhookUrl('http://127.0.0.1/')).toContain('private');
+    expect(checkWebhookUrl('http://[::1]/')).toContain('private');
+  });
+});
+
+async function withServer(
+  handler: (req: IncomingMessage, res: ServerResponse) => void,
+  run: (server: Server, port: number) => Promise<void>,
+) {
+  const server = createServer(handler);
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  try {
+    await run(server, (server.address() as AddressInfo).port);
+  } finally {
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  }
+}
+
+describe('pinnedFetch', () => {
+  // hook.example is not real DNS: the injected resolver pins it to the loopback test server.
+  const pinToLoopback = async (host: string) => {
+    if (host !== 'hook.example') throw new Error(`unexpected lookup of ${host}`);
+    return [{ address: '127.0.0.1', family: 4 }];
+  };
+
+  it('connects to the pinned address while keeping Host on the hostname', async () => {
+    let seen: { method?: string; host?: string; header?: string; body: string } | null = null;
+    await withServer(
+      (req, res) => {
+        let body = '';
+        req.on('data', (chunk) => (body += chunk));
+        req.on('end', () => {
+          seen = {
+            method: req.method,
+            host: req.headers.host,
+            header: req.headers['x-custom'] as string,
+            body,
+          };
+          res.writeHead(200).end();
+        });
+      },
+      async (_server, port) => {
+        const response = await pinnedFetch(
+          `http://hook.example:${port}/hook`,
+          { method: 'POST', headers: { 'x-custom': 'yes' }, body: '{"ok":true}' },
+          pinToLoopback,
+        );
+        expect(response.status).toBe(200);
+        expect(seen).toEqual({
+          method: 'POST',
+          host: `hook.example:${port}`,
+          header: 'yes',
+          body: '{"ok":true}',
+        });
+      },
+    );
+  });
+
+  it('does not follow redirects', async () => {
+    await withServer(
+      (_req, res) => {
+        res.writeHead(302, { location: 'http://elsewhere.example/' }).end();
+      },
+      async (_server, port) => {
+        const response = await pinnedFetch(`http://hook.example:${port}/hook`, {}, pinToLoopback);
+        expect(response.status).toBe(302);
+        expect(response.headers.get('location')).toBe('http://elsewhere.example/');
+      },
+    );
+  });
+
+  it('resolves exactly once per request and a failing resolver means no connection', async () => {
+    let lookups = 0;
+    let connections = 0;
+    await withServer(
+      (_req, res) => {
+        connections++;
+        res.writeHead(200).end();
+      },
+      async (_server, port) => {
+        const countingResolver = async () => {
+          lookups++;
+          return [{ address: '127.0.0.1', family: 4 }];
+        };
+        const response = await pinnedFetch(`http://hook.example:${port}/`, {}, countingResolver);
+        expect(response.status).toBe(200);
+        expect(lookups).toBe(1);
+        expect(connections).toBe(1);
+
+        const failingResolver = async () => {
+          throw new Error('host does not resolve');
+        };
+        connections = 0;
+        await expect(pinnedFetch(`http://hook.example:${port}/`, {}, failingResolver)).rejects.toThrow(
+          'does not resolve',
+        );
+        expect(connections).toBe(0);
+      },
+    );
+  });
+
+  it('default resolver rejects loopback targets without connecting', async () => {
+    let connections = 0;
+    await withServer(
+      (_req, res) => {
+        connections++;
+        res.writeHead(200).end();
+      },
+      async (_server, port) => {
+        await expect(pinnedFetch(`http://localhost:${port}/`)).rejects.toThrow('private');
+        expect(connections).toBe(0);
+      },
+    );
+  });
+
+  it('rejects when the signal aborts', async () => {
+    await withServer(
+      () => {
+        // never answers
+      },
+      async (_server, port) => {
+        const controller = new AbortController();
+        const pending = pinnedFetch(
+          `http://hook.example:${port}/`,
+          { signal: controller.signal },
+          pinToLoopback,
+        );
+        controller.abort();
+        await expect(pending).rejects.toThrow('aborted');
+      },
+    );
+  });
+
+  it('does not hang on a response with a never-ending body', async () => {
+    await withServer(
+      (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        // Body never ends and keeps flowing: the 64 KB drain cap must cut the socket.
+        const filler = Buffer.alloc(8192, 'x');
+        const interval = setInterval(() => res.write(filler), 5);
+        res.on('close', () => clearInterval(interval));
+      },
+      async (_server, port) => {
+        const response = await pinnedFetch(`http://hook.example:${port}/`, {}, pinToLoopback);
+        expect(response.status).toBe(200);
+      },
+    );
+  });
+
+  it('lets the receiver finish a small delayed body cleanly', async () => {
+    let finished = false;
+    let closed = false;
+    await withServer(
+      (_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        setTimeout(() => {
+          res.write('small body');
+          res.end();
+        }, 50);
+        res.on('finish', () => {
+          finished = true;
+        });
+        res.on('close', () => {
+          closed = res.writableFinished;
+        });
+      },
+      async (_server, port) => {
+        const response = await pinnedFetch(`http://hook.example:${port}/`, {}, pinToLoopback);
+        expect(response.status).toBe(200);
+        await new Promise((resolveWait) => setTimeout(resolveWait, 300));
+        expect(finished).toBe(true);
+        expect(closed).toBe(true);
+      },
+    );
+  });
+
+  it('cuts a trickling body when the signal aborts after resolution', async () => {
+    let disconnected = false;
+    await withServer(
+      (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        res.write('start');
+        const interval = setInterval(() => res.write('tick'), 25);
+        res.on('close', () => {
+          clearInterval(interval);
+          if (!res.writableFinished) disconnected = true;
+        });
+      },
+      async (_server, port) => {
+        const controller = new AbortController();
+        const response = await pinnedFetch(
+          `http://hook.example:${port}/`,
+          { signal: controller.signal },
+          pinToLoopback,
+        );
+        expect(response.status).toBe(200);
+        controller.abort(new Error('timed out'));
+        await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+        expect(disconnected).toBe(true);
+      },
+    );
   });
 });
 

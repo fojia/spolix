@@ -53,6 +53,22 @@ strategy), so there is a short downtime while the pod restarts.
 
 ## Breaking changes by version
 
+### 0.6.0
+
+Write endpoints `PATCH /users/:id` and `DELETE /projects/:key` now reject API tokens with
+`403 SESSION_REQUIRED`: integrations performing these operations must use a signed-in session
+instead of a token.
+
+Resetting a password (through a reset link or `cli reset-password`) now revokes all of the user's
+API tokens in addition to signing out their sessions. Affected users must create new API tokens;
+existing tokens return `401`. Changing the password on the profile page keeps API tokens working.
+
+HSTS is now served by the application itself whenever `APP_URL` is an https URL (default
+max-age one year). If your reverse proxy already adds a `strict-transport-security` header,
+drop one of the two to avoid duplicates — the sample Caddyfile no longer adds its own. To
+disable HSTS (or make browsers forget a previously sent policy), set `HSTS_MAX_AGE=0`, which
+sends `max-age=0`.
+
 ### 0.3.0
 
 Integrations that create API tokens or invite users with an API token must now use a signed-in session for those operations.

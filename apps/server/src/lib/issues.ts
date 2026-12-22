@@ -466,13 +466,14 @@ export async function moveIssue(
   actorId: string,
   current: IssueRecord,
   input: { prevId?: string | null; nextId?: string | null; patch?: UpdateIssueInput },
+  via: string | null = null,
 ) {
   await lockProject(tx, project.id);
   const rank =
     input.prevId !== undefined || input.nextId !== undefined
       ? await rankBetween(tx, project.id, current.id, input.prevId, input.nextId)
       : undefined;
-  return updateIssue(tx, project, actorId, current, input.patch ?? {}, rank ? { rank } : {});
+  return updateIssue(tx, project, actorId, current, input.patch ?? {}, { ...(rank ? { rank } : {}), via });
 }
 
 /** Deletes the issue and its subtasks; returns the ids actually deleted (empty if already gone). */

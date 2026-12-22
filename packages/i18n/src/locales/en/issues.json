@@ -74,7 +74,8 @@
     "changedLabels": "{{actor}} changed labels",
     "renamed": "{{actor}} renamed the issue",
     "commented": "{{actor}} commented",
-    "linked": "{{actor}} added a link to {{target}}"
+    "linked": "{{actor}} added a link to {{target}}",
+    "unlinked": "{{actor}} removed the link to {{target}}"
   },
   "tabs": {
     "comments": "Comments",

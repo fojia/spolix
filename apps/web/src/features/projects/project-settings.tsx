@@ -35,7 +35,7 @@ import { Dialog } from '@/components/ui/dialog.tsx';
 import { Input, Select } from '@/components/ui/input.tsx';
 import { Label } from '@/components/ui/label.tsx';
 import { Textarea } from '@/components/ui/textarea.tsx';
-import { api, ApiError } from '@/lib/api.ts';
+import { api, ApiError, type ClientErrorCode } from '@/lib/api.ts';
 import { LABEL_COLORS } from '@/lib/label-colors.ts';
 import { meQuery, usersQuery, webhooksQuery } from '@/lib/queries.ts';
 import { useErrorMessage } from '@/lib/use-error-message.ts';
@@ -1002,7 +1002,9 @@ const AUTOMATION_FIELD_LABELS = {
 function AutomationSettings({ project }: { project: ProjectContext }) {
   const { t } = useTranslation('projects');
   const { t: ti } = useTranslation('issues');
+  const { t: te } = useTranslation('errors');
   const errorMessage = useErrorMessage();
+  const format = useFormatters();
   const queryClient = useQueryClient();
   const key = project.project.key;
   const rulesQuery = useQuery({
@@ -1086,28 +1088,38 @@ function AutomationSettings({ project }: { project: ProjectContext }) {
     <Section title={t('settings.automation')}>
       <div className="grid gap-1">
         {(rulesQuery.data?.rules ?? []).map((rule) => (
-          <div key={rule.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              aria-label={rule.name}
-              checked={rule.enabled}
-              onChange={(e) =>
-                toggle.mutate({ id: rule.id, enabled: e.target.checked }, { onSettled: invalidate })
-              }
-            />
-            <span className="flex-1">{rule.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {t(`automation.${rule.triggerEvent === 'issue.created' ? 'onCreate' : 'onUpdate'}`)}
-              {rule.triggerField ? ` · ${rule.triggerField}` : ''}
-            </span>
-            <button
-              type="button"
-              title={t('config.delete')}
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => remove.mutate(rule.id, { onSettled: invalidate })}
-            >
-              <Trash2 className="size-3" />
-            </button>
+          <div key={rule.id}>
+            <div className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                aria-label={rule.name}
+                checked={rule.enabled}
+                onChange={(e) =>
+                  toggle.mutate({ id: rule.id, enabled: e.target.checked }, { onSettled: invalidate })
+                }
+              />
+              <span className="flex-1">{rule.name}</span>
+              <span className="text-xs text-muted-foreground">
+                {t(`automation.${rule.triggerEvent === 'issue.created' ? 'onCreate' : 'onUpdate'}`)}
+                {rule.triggerField ? ` · ${rule.triggerField}` : ''}
+              </span>
+              <button
+                type="button"
+                title={t('config.delete')}
+                className="text-muted-foreground hover:text-foreground"
+                onClick={() => remove.mutate(rule.id, { onSettled: invalidate })}
+              >
+                <Trash2 className="size-3" />
+              </button>
+            </div>
+            {rule.lastError && (
+              <p className="ml-6 text-xs text-destructive">
+                {t('automation.lastRunFailed', {
+                  error: te(rule.lastError as ClientErrorCode),
+                  time: rule.lastErrorAt ? format.ago(rule.lastErrorAt) : '',
+                })}
+              </p>
+            )}
           </div>
         ))}
         {rulesQuery.data?.rules.length === 0 && (

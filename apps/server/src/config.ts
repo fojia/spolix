@@ -28,7 +28,9 @@ const envSchema = z
     APP_URL: z.url().default('http://localhost:8080'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     TRUST_PROXY: booleanString.default(false),
-    COOKIE_SECURE: booleanString.optional(),
+    /** HSTS max-age in seconds sent on https deployments; 0 makes browsers forget the policy. */
+    HSTS_MAX_AGE: z.coerce.number().int().min(0).default(31536000),
+    COOKIE_SECURE: optionalBooleanString,
     WEB_DIST: z.string().optional(),
     /** Max auth attempts (login, setup, invitation accept, password change, OIDC) per IP per minute. */
     AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(10),

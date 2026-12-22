@@ -10,9 +10,7 @@
 
 	# Uploaded files can be large; Caddy streams them by default, no body limit needed.
 	header {
-		# The app sets its own security headers; only add what it cannot know:
-		# enforce HTTPS for a year once the domain is live.
-		Strict-Transport-Security "max-age=31536000"
+		# The app sets its own security headers, including HSTS on https APP_URLs.
 		-Server
 	}
 }

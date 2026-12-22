@@ -129,6 +129,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
       if (next.startDate && next.endDate && next.endDate < next.startDate) {
         throw new AppError('VALIDATION_ERROR', { field: 'endDate' });
       }
+      if (!Object.keys(request.body).length) return toSprintDto(sprint);
       const [row] = await app.db
         .update(sprints)
         .set(request.body)
@@ -240,6 +241,7 @@ export const sprintsRoutes: FastifyPluginAsyncZod = async (app) => {
               issueId: i.id,
               actorId: user.id,
               action: 'issue.updated',
+              via: provenanceOf(request),
               payload: {
                 changes: { sprintId: { from: sprint.id, to: target } },
                 snapshot: { estimate: i.estimate, done: false },

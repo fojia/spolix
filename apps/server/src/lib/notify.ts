@@ -13,8 +13,10 @@ import {
   projects,
   users,
   type ProjectRow,
+  type UserRow,
 } from '../db/schema.ts';
 import { resources } from '@app/i18n';
+import { accessibleProjectsCondition } from './project-access.ts';
 import { extractRefs, type MentionCandidate } from './refs.ts';
 
 export async function watchIssue(tx: Tx, issueId: string, userId: string) {
@@ -190,7 +192,7 @@ export async function notifyUsers(app: FastifyInstance, input: NotifyInput, tx?:
     emailRows = emailRows.filter((row) => !throttled.has(row.id));
   }
 
-  const url = `${app.config.APP_URL}/issues/${issueKey}`;
+  const url = new URL(`/issues/${issueKey}`, app.config.APP_URL).toString();
   const settings = new URL('/profile', app.config.APP_URL).toString();
   const actorName = actor?.name ?? '';
   await Promise.all(
@@ -332,7 +334,9 @@ type RefSource =
 async function resolveRefSources(
   db: Db,
   rows: { id: string; commentId: string | null; documentId: string | null }[],
+  user: UserRow,
 ): Promise<Map<string, RefSource>> {
+  const access = accessibleProjectsCondition(user);
   const commentIds = rows.map((r) => r.commentId).filter((id): id is string => id !== null);
   const documentIds = rows.map((r) => r.documentId).filter((id): id is string => id !== null);
 
@@ -349,7 +353,7 @@ async function resolveRefSources(
           .from(comments)
           .innerJoin(issues, eq(issues.id, comments.issueId))
           .innerJoin(projects, eq(projects.id, issues.projectId))
-          .where(inArray(comments.id, commentIds))
+          .where(and(inArray(comments.id, commentIds), access))
       : Promise.resolve([]),
     documentIds.length
       ? db
@@ -361,13 +365,14 @@ async function resolveRefSources(
           })
           .from(issues)
           .innerJoin(projects, eq(projects.id, issues.projectId))
-          .where(inArray(issues.documentId, documentIds))
+          .where(and(inArray(issues.documentId, documentIds), access))
       : Promise.resolve([]),
     documentIds.length
       ? db
           .select({ documentId: pages.documentId, pageId: pages.id, title: pages.title })
           .from(pages)
-          .where(inArray(pages.documentId, documentIds))
+          .innerJoin(projects, eq(projects.id, pages.projectId))
+          .where(and(inArray(pages.documentId, documentIds), access))
       : Promise.resolve([]),
   ]);
 
@@ -414,7 +419,8 @@ async function resolveRefSources(
 }
 
 /** Backlinks: refs pointing at an issue, resolved to their container for display. */
-export async function backlinksOf(db: Db, issueId: string, hideInternalComments = false) {
+export async function backlinksOf(db: Db, issueId: string, user: UserRow) {
+  const hideInternalComments = user.workspaceRole === 'guest';
   const rows = await db
     .select({
       id: documentRefs.id,
@@ -425,7 +431,7 @@ export async function backlinksOf(db: Db, issueId: string, hideInternalComments 
     .where(and(eq(documentRefs.refType, 'issue'), eq(documentRefs.refId, issueId)));
   if (!rows.length) return [];
 
-  const sources = await resolveRefSources(db, rows);
+  const sources = await resolveRefSources(db, rows, user);
   return rows.flatMap((r) => {
     const source = sources.get(r.id);
     // Skip self-references (a document/comment on the same issue mentioning it).
@@ -446,7 +452,8 @@ export async function backlinksOf(db: Db, issueId: string, hideInternalComments 
 }
 
 /** Backlinks to a page's document (`/wiki/<id>` links and mentions inside other documents). */
-export async function backlinksOfDocument(db: Db, documentId: string, hideInternalComments = false) {
+export async function backlinksOfDocument(db: Db, documentId: string, user: UserRow) {
+  const hideInternalComments = user.workspaceRole === 'guest';
   const rows = await db
     .select({
       id: documentRefs.id,
@@ -457,7 +464,7 @@ export async function backlinksOfDocument(db: Db, documentId: string, hideIntern
     .where(and(eq(documentRefs.refType, 'document'), eq(documentRefs.refId, documentId)));
   if (!rows.length) return [];
 
-  const sources = await resolveRefSources(db, rows);
+  const sources = await resolveRefSources(db, rows, user);
   return rows.flatMap((r) => {
     const source = sources.get(r.id);
     if (!source) return [];

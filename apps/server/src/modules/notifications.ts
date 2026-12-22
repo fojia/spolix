@@ -4,16 +4,29 @@ import {
   notificationListSchema,
   unreadCountSchema,
 } from '@app/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { issues, notifications, projects, users } from '../db/schema.ts';
+import { issues, notifications, projects, users, type UserRow } from '../db/schema.ts';
 import { requireAuth } from '../lib/auth.ts';
 import { AppError } from '../lib/errors.ts';
+import { accessibleProjectsCondition } from '../lib/project-access.ts';
 
 const actors = alias(users, 'actors');
 const LIST_LIMIT = 100;
+
+/** Hides notifications whose issue's project the user can no longer access. */
+function visibilityCondition(user: UserRow): SQL | undefined {
+  if (user.workspaceRole === 'admin') return undefined;
+  return or(
+    isNull(notifications.issueId),
+    inArray(
+      notifications.issueId,
+      sql`(select ${issues.id} from ${issues} inner join ${projects} on ${projects.id} = ${issues.projectId} where ${accessibleProjectsCondition(user)})`,
+    ),
+  );
+}
 
 export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
   const listQuery = () =>
@@ -69,7 +82,7 @@ export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
         }
       }
 
-      const conditions = [eq(notifications.userId, user.id)];
+      const conditions = [eq(notifications.userId, user.id), visibilityCondition(user)];
       if (type) conditions.push(eq(notifications.type, type));
       if (unread === 'true') conditions.push(isNull(notifications.readAt));
       if (unread === 'false') conditions.push(isNotNull(notifications.readAt));
@@ -88,7 +101,9 @@ export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
         app.db
           .select({ count: sql<number>`count(*)::int` })
           .from(notifications)
-          .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt))),
+          .where(
+            and(eq(notifications.userId, user.id), isNull(notifications.readAt), visibilityCondition(user)),
+          ),
       ]);
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
@@ -123,7 +138,9 @@ export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
       const [row] = await app.db
         .select({ count: sql<number>`count(*)::int` })
         .from(notifications)
-        .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+        .where(
+          and(eq(notifications.userId, user.id), isNull(notifications.readAt), visibilityCondition(user)),
+        );
       return { count: row?.count ?? 0 };
     },
   );
@@ -147,7 +164,9 @@ export const notificationsRoutes: FastifyPluginAsyncZod = async (app) => {
       const [row] = await app.db
         .select({ count: sql<number>`count(*)::int` })
         .from(notifications)
-        .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+        .where(
+          and(eq(notifications.userId, user.id), isNull(notifications.readAt), visibilityCondition(user)),
+        );
       return { count: row?.count ?? 0 };
     },
   );

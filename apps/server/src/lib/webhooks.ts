@@ -261,6 +261,8 @@ export async function attemptWebhookDelivery(app: FastifyInstance, deliveryId: s
   active.add(deliveryId);
   try {
     await attemptWebhookDeliveryInner(app, deliveryId);
+  } catch (err) {
+    app.log.warn({ err, delivery: deliveryId }, 'webhook delivery attempt failed');
   } finally {
     active.delete(deliveryId);
   }

@@ -14,7 +14,7 @@ import {
   updateAutomationRuleInputSchema,
   updateCustomFieldInputSchema,
 } from '@app/shared';
-import { and, count, eq, max, sql } from 'drizzle-orm';
+import { and, asc, count, eq, max, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Tx } from '../db/client.ts';
@@ -64,12 +64,30 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: itemParams, body: statusInputSchema.partial(), response: { 200: statusSchema } } },
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
-      const [row] = await app.db
-        .update(statuses)
-        .set(request.body)
-        .where(and(eq(statuses.id, request.params.id), eq(statuses.projectId, project.id)))
-        .returning();
-      if (!row) throw new AppError('NOT_FOUND');
+      const row = await app.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(statuses)
+          .where(and(eq(statuses.id, request.params.id), eq(statuses.projectId, project.id)));
+        if (!existing) throw new AppError('NOT_FOUND');
+        if (!Object.keys(request.body).length) return existing;
+        const [updated] = await tx
+          .update(statuses)
+          .set(request.body)
+          .where(eq(statuses.id, existing.id))
+          .returning();
+        if (request.body.category && request.body.category !== existing.category) {
+          if (request.body.category === 'done') {
+            await tx
+              .update(issues)
+              .set({ completedAt: sql`coalesce(${issues.completedAt}, now())` })
+              .where(eq(issues.statusId, existing.id));
+          } else if (existing.category === 'done') {
+            await tx.update(issues).set({ completedAt: null }).where(eq(issues.statusId, existing.id));
+          }
+        }
+        return updated!;
+      });
       changed(project.key);
       return row;
     },
@@ -141,6 +159,14 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
+      if (!Object.keys(request.body).length) {
+        const [row] = await app.db
+          .select()
+          .from(issueTypes)
+          .where(and(eq(issueTypes.id, request.params.id), eq(issueTypes.projectId, project.id)));
+        if (!row) throw new AppError('NOT_FOUND');
+        return row;
+      }
       const [row] = await app.db
         .update(issueTypes)
         .set(request.body)
@@ -215,14 +241,28 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: itemParams, body: labelInputSchema.partial(), response: { 200: labelSchema } } },
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
-      const [row] = await app.db
-        .update(labels)
-        .set(request.body)
-        .where(and(eq(labels.id, request.params.id), eq(labels.projectId, project.id)))
-        .returning();
-      if (!row) throw new AppError('NOT_FOUND');
-      changed(project.key);
-      return row;
+      if (!Object.keys(request.body).length) {
+        const [row] = await app.db
+          .select()
+          .from(labels)
+          .where(and(eq(labels.id, request.params.id), eq(labels.projectId, project.id)));
+        if (!row) throw new AppError('NOT_FOUND');
+        return row;
+      }
+      try {
+        const [row] = await app.db
+          .update(labels)
+          .set(request.body)
+          .where(and(eq(labels.id, request.params.id), eq(labels.projectId, project.id)))
+          .returning();
+        if (!row) throw new AppError('NOT_FOUND');
+        changed(project.key);
+        return row;
+      } catch (error) {
+        if (isUniqueViolation(error))
+          throw new AppError('VALIDATION_ERROR', { field: 'name', reason: 'duplicate' });
+        throw error;
+      }
     },
   );
 
@@ -348,7 +388,8 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
       const rows = await app.db
         .select()
         .from(automationRules)
-        .where(eq(automationRules.projectId, project.id));
+        .where(eq(automationRules.projectId, project.id))
+        .orderBy(asc(automationRules.createdAt), asc(automationRules.id));
       return { rules: rows.map(toRuleDto) };
     },
   );
@@ -382,9 +423,18 @@ export const projectConfigRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       const { project } = await requireProject(request, request.params, 'project.manage');
       validateEstimateActions(request.body.actions);
+      if (!Object.keys(request.body).length) {
+        const [row] = await app.db
+          .select()
+          .from(automationRules)
+          .where(and(eq(automationRules.id, request.params.id), eq(automationRules.projectId, project.id)));
+        if (!row) throw new AppError('NOT_FOUND');
+        return toRuleDto(row);
+      }
       const [row] = await app.db
         .update(automationRules)
-        .set(request.body)
+        // Editing a rule is the remediation for a broken one, so any change clears the recorded failure.
+        .set({ ...request.body, lastError: null, lastErrorAt: null })
         .where(and(eq(automationRules.id, request.params.id), eq(automationRules.projectId, project.id)))
         .returning();
       if (!row) throw new AppError('NOT_FOUND');

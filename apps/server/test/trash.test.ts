@@ -226,6 +226,24 @@ describe('project trash', () => {
     expect(await db.select().from(issueLinks).where(eq(issueLinks.sourceId, issue.id))).toHaveLength(0);
   });
 
+  it('restores open issues assigned to since-deleted users without the assignee', async () => {
+    const { admin, member } = await setupTeam(app);
+    await createProject(admin, 'WEB');
+    const issue = await admin.ok('POST', '/projects/WEB/issues', {
+      title: 'Assigned',
+      assigneeId: member.id,
+    });
+
+    await admin.ok('DELETE', `/issues/${issue.key}`);
+    await admin.ok('DELETE', `/users/${member.id}`);
+
+    const trash = await admin.ok('GET', '/projects/WEB/trash');
+    const item = trash.items.find((row: { title: string }) => row.title === 'Assigned');
+    await admin.ok('POST', `/projects/WEB/trash/${item.id}/restore`, {});
+    const details = await admin.ok('GET', `/issues/${issue.key}`);
+    expect(details.issue.assigneeId).toBeNull();
+  });
+
   it('relinks epic children and promotes orphaned subtasks to standard issues', async () => {
     const { admin } = await setupTeam(app);
     const project = await createProject(admin, 'WEB', 'scrum');

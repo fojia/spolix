@@ -18,6 +18,10 @@ declare module 'fastify' {
   interface FastifyRequest {
     auth: AuthContext | null;
   }
+  interface FastifyContextConfig {
+    /** Marks a non-GET route as a pure query, callable with read-scoped API tokens. */
+    readScope?: boolean;
+  }
 }
 
 export const authPlugin = fp(async (app: FastifyInstance) => {
@@ -43,9 +47,8 @@ export const authPlugin = fp(async (app: FastifyInstance) => {
           tokenScope: resolved.scope,
           tokenAgent: resolved.agent,
         };
-        // MCP speaks JSON-RPC over POST for everything including reads; scope is enforced per-tool.
-        const mcp = request.url.split('?')[0] === '/api/v1/mcp';
-        if (!mcp && resolved.scope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        const readSafe = request.routeOptions?.config?.readScope === true;
+        if (!readSafe && resolved.scope === 'read' && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
           throw new AppError('TOKEN_READ_ONLY');
         }
       }

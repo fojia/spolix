@@ -27,8 +27,14 @@ import {
 import { issueFieldValues, issueLabels, issues, issueTypes, sprints, statuses } from '../db/schema.ts';
 import type { CustomFieldRow } from './custom-fields.ts';
 import { AppError } from './errors.ts';
+import { addDays, dayKey, startOfDay } from './tz.ts';
 
-export type QueryContext = { userId: string; now?: Date; fields?: Map<string, CustomFieldRow> };
+export type QueryContext = {
+  userId: string;
+  now?: Date;
+  fields?: Map<string, CustomFieldRow>;
+  timeZone?: string;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -101,23 +107,41 @@ function idValues(ctx: QueryContext, extra: Record<string, string> = {}) {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+const DATE_ONLY = /^(\d{4}-\d{2}-\d{2})/;
 
-function parseDate(c: FilterCondition, now: Date): Date {
+function calendarDate(key: string): boolean {
+  const date = new Date(`${key}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === key;
+}
+
+/** Resolves a filter value to a calendar day ('YYYY-MM-DD') in the workspace time zone. */
+function resolveDateOnly(c: FilterCondition, now: Date, tz: string): string {
   const v = asOne(c);
-  if (v === 'today') return new Date(Math.floor(now.getTime() / DAY) * DAY);
+  if (v === 'today') return dayKey(now, tz);
+  const relative = /^([+-]?\d{1,4})d$/.exec(v);
+  if (relative) return addDays(dayKey(now, tz), Number(relative[1]));
+  const match = DATE_ONLY.exec(v);
+  if (match && calendarDate(match[1]!)) return match[1]!;
+  fail(c, 'invalid date');
+}
+
+/** Resolves a filter value to an instant for timestamp columns. */
+function resolveInstant(c: FilterCondition, now: Date, tz: string): Date {
+  const v = asOne(c);
+  if (v === 'today') return startOfDay(dayKey(now, tz), tz);
   const relative = /^([+-]?\d{1,4})d$/.exec(v);
   if (relative) return new Date(now.getTime() + Number(relative[1]) * DAY);
+  if (DATE_ONLY.test(v) && v.length === 10 && calendarDate(v)) return startOfDay(v, tz);
   const date = new Date(v);
   if (Number.isNaN(date.getTime())) fail(c, 'invalid date');
   return date;
 }
 
-function dateCondition(c: FilterCondition, column: Column, now: Date, isDateOnly = false): SQL {
+function dateCondition(c: FilterCondition, column: Column, now: Date, tz: string, isDateOnly = false): SQL {
   if (c.op === 'isEmpty') return isNull(column);
   if (c.op === 'isNotEmpty') return isNotNull(column);
   if (c.op !== 'lt' && c.op !== 'gt') fail(c, 'unsupported operator');
-  const date = parseDate(c, now);
-  const value = isDateOnly ? date.toISOString().slice(0, 10) : date.toISOString();
+  const value = isDateOnly ? resolveDateOnly(c, now, tz) : resolveInstant(c, now, tz).toISOString();
   return c.op === 'lt' ? sql`${column} < ${value}` : sql`${column} > ${value}`;
 }
 
@@ -150,7 +174,7 @@ function customFieldCondition(c: FilterCondition, ctx: QueryContext): SQL {
   if ((c.op === 'lt' || c.op === 'gt') && type !== 'number' && type !== 'date')
     fail(c, 'unsupported operator');
 
-  const values = asListOrEmpty(c).map((v) => cfValue(type, v, c));
+  const values = asListOrEmpty(c).map((v) => cfValue(type, v, c, ctx));
   /** EXISTS predicate body (without the outer exists). */
   const match = (pred: SQL) =>
     sql`exists (select 1 from ${issueFieldValues} v where v.issue_id = ${issues.id} and v.field_id = ${fieldId} and ${pred})`;
@@ -189,7 +213,7 @@ function customFieldCondition(c: FilterCondition, ctx: QueryContext): SQL {
     }
     case 'lt':
     case 'gt': {
-      const v = cfValue(type, asOne(c), c);
+      const v = cfValue(type, asOne(c), c, ctx);
       return match(sql`${colExpr('v')} ${sql.raw(c.op === 'lt' ? '<' : '>')} ${cfLiteral(v)}`);
     }
     default:
@@ -197,7 +221,12 @@ function customFieldCondition(c: FilterCondition, ctx: QueryContext): SQL {
   }
 }
 
-function cfValue(type: CustomFieldType, raw: string, c: FilterCondition): string | number | boolean {
+function cfValue(
+  type: CustomFieldType,
+  raw: string,
+  c: FilterCondition,
+  ctx: QueryContext,
+): string | number | boolean {
   if (type === 'number') {
     const n = Number(raw);
     if (!Number.isFinite(n)) fail(c, 'invalid number');
@@ -207,6 +236,10 @@ function cfValue(type: CustomFieldType, raw: string, c: FilterCondition): string
     if (raw !== 'true' && raw !== 'false') fail(c, 'invalid boolean');
     return raw === 'true';
   }
+  if (type === 'date') {
+    const now = ctx.now ?? new Date();
+    return resolveDateOnly({ ...c, value: raw }, now, ctx.timeZone ?? 'UTC');
+  }
   return raw;
 }
 
@@ -214,6 +247,7 @@ const activeSprint = sql`(select ${sprints.id} from ${sprints} where ${sprints.p
 
 function compileCondition(c: FilterCondition, ctx: QueryContext): SQL {
   const now = ctx.now ?? new Date();
+  const tz = ctx.timeZone ?? 'UTC';
   if (isCustomFieldRef(c.field)) return customFieldCondition(c, ctx);
   const negated = c.op === 'neq' || c.op === 'nin';
   switch (c.field) {
@@ -288,11 +322,11 @@ function compileCondition(c: FilterCondition, ctx: QueryContext): SQL {
       return negated ? not(has) : has;
     }
     case 'dueDate':
-      return dateCondition(c, issues.dueDate, now, true);
+      return dateCondition(c, issues.dueDate, now, tz, true);
     case 'createdAt':
-      return dateCondition(c, issues.createdAt, now);
+      return dateCondition(c, issues.createdAt, now, tz);
     case 'completedAt':
-      return dateCondition(c, issues.completedAt, now);
+      return dateCondition(c, issues.completedAt, now, tz);
     case 'estimate': {
       if (c.op === 'isEmpty') return isNull(issues.estimate);
       if (c.op === 'isNotEmpty') return isNotNull(issues.estimate);

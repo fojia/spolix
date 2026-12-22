@@ -184,7 +184,7 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           .select({ userId: issueWatchers.userId })
           .from(issueWatchers)
           .where(eq(issueWatchers.issueId, issue.id)),
-        backlinksOf(app.db, issue.id, user.workspaceRole === 'guest'),
+        backlinksOf(app.db, issue.id, user),
       ]);
       const parent = parentRows[0];
       const watchers = watcherRows.map((w) => w.userId);
@@ -308,7 +308,9 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     { schema: { params: issueParams, body: moveIssueInputSchema, response: { 200: issueSchema } } },
     async (request) => {
       const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
-      const updated = await app.db.transaction((tx) => moveIssue(tx, project, user.id, issue, request.body));
+      const updated = await app.db.transaction((tx) =>
+        moveIssue(tx, project, user.id, issue, request.body, provenanceOf(request)),
+      );
       issueChanged(project.key, issue.id);
       await notifyIssueUpdated(issue, updated, user.id);
       return toIssueDto(updated);
@@ -336,7 +338,9 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
         for (const issue of current) {
           updated.push({
             before: issue,
-            after: await updateIssue(tx, project, user.id, issue, request.body.patch),
+            after: await updateIssue(tx, project, user.id, issue, request.body.patch, {
+              via: provenanceOf(request),
+            }),
           });
         }
         return updated;
@@ -642,11 +646,13 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
       });
       assertProjectWritable(target.project);
       if (target.issue.id === issue.id) throw new AppError('INVALID_REFERENCE', { field: 'target' });
-      await app.db.transaction(async (tx) => {
-        await tx
+      const created = await app.db.transaction(async (tx) => {
+        const rows = await tx
           .insert(issueLinks)
           .values({ sourceId: issue.id, targetId: target.issue.id, type: request.body.type })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: issueLinks.id });
+        if (!rows.length) return false;
         await recordActivity(tx, {
           projectId: project.id,
           issueId: issue.id,
@@ -655,9 +661,12 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
           via: provenanceOf(request),
           payload: { type: request.body.type, target: target.issue.key },
         });
+        return true;
       });
-      issueChanged(project.key, issue.id);
-      issueChanged(target.project.key, target.issue.id);
+      if (created) {
+        issueChanged(project.key, issue.id);
+        issueChanged(target.project.key, target.issue.id);
+      }
       return reply.status(204).send();
     },
   );
@@ -666,16 +675,38 @@ export const issuesRoutes: FastifyPluginAsyncZod = async (app) => {
     '/issues/:issueKey/links/:linkId',
     { schema: { params: linkParams } },
     async (request, reply) => {
-      const { issue, project } = await requireIssue(request, request.params.issueKey, 'issues.write');
-      await app.db
-        .delete(issueLinks)
-        .where(
-          and(
-            eq(issueLinks.id, request.params.linkId),
-            or(eq(issueLinks.sourceId, issue.id), eq(issueLinks.targetId, issue.id)),
-          ),
-        );
-      issueChanged(project.key, issue.id);
+      const { issue, project, user } = await requireIssue(request, request.params.issueKey, 'issues.write');
+      const removed = await app.db.transaction(async (tx) => {
+        const rows = await tx
+          .delete(issueLinks)
+          .where(
+            and(
+              eq(issueLinks.id, request.params.linkId),
+              or(eq(issueLinks.sourceId, issue.id), eq(issueLinks.targetId, issue.id)),
+            ),
+          )
+          .returning({ sourceId: issueLinks.sourceId, targetId: issueLinks.targetId, type: issueLinks.type });
+        if (!rows.length) return null;
+        const row = rows[0]!;
+        const otherIssueId = row.sourceId === issue.id ? row.targetId : row.sourceId;
+        const other = await tx.query.issues.findFirst({ where: eq(issues.id, otherIssueId) });
+        if (!other) return null;
+        const otherProject = await tx.query.projects.findFirst({ where: eq(projects.id, other.projectId) });
+        if (!otherProject) return null;
+        await recordActivity(tx, {
+          projectId: project.id,
+          issueId: issue.id,
+          actorId: user.id,
+          action: 'link.removed',
+          via: provenanceOf(request),
+          payload: { type: row.type, target: `${otherProject.key}-${other.number}` },
+        });
+        return { key: otherProject.key, issueId: other.id };
+      });
+      if (removed) {
+        issueChanged(project.key, issue.id);
+        issueChanged(removed.key, removed.issueId);
+      }
       return reply.status(204).send();
     },
   );

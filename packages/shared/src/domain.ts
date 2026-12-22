@@ -821,10 +821,16 @@ export const automationRuleSchema = z.object({
   /** Change key that must appear in the update (e.g. `statusId`, `cf:<fieldId>`); null = any update. */
   triggerField: z.string().nullable(),
   actions: z.array(automationActionSchema).min(1).max(10),
+  lastError: z.string().nullable(),
+  lastErrorAt: z.string().nullable(),
 });
 export type AutomationRule = z.infer<typeof automationRuleSchema>;
 
-export const automationRuleInputSchema = automationRuleSchema.omit({ id: true });
+export const automationRuleInputSchema = automationRuleSchema.omit({
+  id: true,
+  lastError: true,
+  lastErrorAt: true,
+});
 export const updateAutomationRuleInputSchema = automationRuleInputSchema.partial();
 export type CreateAutomationRuleInput = z.input<typeof automationRuleInputSchema>;
 

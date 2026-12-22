@@ -14,7 +14,7 @@ import {
   updateUserInputSchema,
   userSchema,
 } from '@app/shared';
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
@@ -55,6 +55,9 @@ const toTokenDto = (row: typeof apiTokens.$inferSelect) => ({
   createdAt: row.createdAt.toISOString(),
   lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 });
+
+/** Serializes last-admin checks across concurrent user updates/deletions. */
+const LAST_ADMIN_LOCK_ID = 2;
 
 export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
   // ---------- Personal API tokens ----------
@@ -128,11 +131,13 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     '/users/:id',
     { schema: { params: idParams, body: updateUserInputSchema, response: { 200: userSchema } } },
     async (request) => {
-      const auth = requireWorkspacePermission(request, 'users.manage');
+      const auth = requireSession(request);
+      requireWorkspacePermission(request, 'users.manage');
       const { id } = request.params;
       if (id === auth.user.id) throw new AppError('CANNOT_MODIFY_SELF');
 
       const user = await app.db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(${LAST_ADMIN_LOCK_ID})`);
         const [existing] = await tx
           .select()
           .from(users)
@@ -174,6 +179,7 @@ export const usersRoutes: FastifyPluginAsyncZod = async (app) => {
     if (id === auth.user.id) throw new AppError('CANNOT_MODIFY_SELF');
 
     await app.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${LAST_ADMIN_LOCK_ID})`);
       const [user] = await tx
         .select({ id: users.id, workspaceRole: users.workspaceRole, isActive: users.isActive })
         .from(users)

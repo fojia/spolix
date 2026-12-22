@@ -74,7 +74,8 @@
     "changedLabels": "{{actor}} изменил(а) метки",
     "renamed": "{{actor}} переименовал(а) задачу",
     "commented": "{{actor}} оставил(а) комментарий",
-    "linked": "{{actor}} добавил(а) связь с {{target}}"
+    "linked": "{{actor}} добавил(а) связь с {{target}}",
+    "unlinked": "{{actor}} удалил(а) связь с {{target}}"
   },
   "tabs": {
     "comments": "Комментарии",

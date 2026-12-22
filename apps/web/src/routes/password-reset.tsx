@@ -130,6 +130,7 @@ export function ResetPasswordPage({ token }: { token: string }) {
           onChange={(event) => setConfirm(event.target.value)}
         />
         {mismatch && <FormError>{t('reset.passwordMismatch')}</FormError>}
+        <p className="text-sm text-muted-foreground">{t('reset.hint')}</p>
         <FormError>{errorMessage(reset.error)}</FormError>
         <Button type="submit" disabled={reset.isPending || mismatch}>
           {t('reset.submit')}

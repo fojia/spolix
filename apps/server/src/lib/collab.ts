@@ -1,4 +1,5 @@
 import { canProject, type DocumentContent } from '@app/shared';
+import { sanitizeLinkProtocols } from '@app/editor-core';
 import { Hocuspocus } from '@hocuspocus/server';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -232,7 +233,9 @@ export function createCollabServer(app: FastifyInstance) {
       return prosemirrorJSONToYDoc(docSchema, doc.content ?? EMPTY_DOC, FRAGMENT);
     },
     async onStoreDocument({ document, lastContext: context }) {
-      const content = yDocToProsemirrorJSON(document, FRAGMENT) as DocumentContent;
+      const content = sanitizeLinkProtocols(
+        yDocToProsemirrorJSON(document, FRAGMENT) as never,
+      ) as DocumentContent;
       const { owner, user, documentId } = context;
       const addedUserIds = await app.db.transaction(async (tx) => {
         const [current] = await tx

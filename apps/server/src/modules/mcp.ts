@@ -961,7 +961,8 @@ export const mcpRoutes: FastifyPluginAsyncZod = async (app) => {
     await handler.close();
   });
 
-  app.all('/mcp', async (request, reply) => {
+  // MCP speaks JSON-RPC over POST for everything including reads; scope is enforced per-tool.
+  app.all('/mcp', { config: { readScope: true } }, async (request, reply) => {
     if (!request.auth) return reply.status(401).send({ error: { code: 'UNAUTHORIZED' } });
     const forwardHeaders: Record<string, string> = {};
     if (request.headers.authorization) forwardHeaders.authorization = request.headers.authorization;

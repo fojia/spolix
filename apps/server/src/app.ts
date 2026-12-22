@@ -24,11 +24,13 @@ import { authPlugin } from './lib/auth.ts';
 import { createCollabServer, type CollabContext } from './lib/collab.ts';
 import type { Emailer } from './lib/email.ts';
 import { AppError } from './lib/errors.ts';
+import { registerJsonDepthGuard } from './lib/json-depth.ts';
 import { EventBus } from './lib/events.ts';
 import { createMetrics, type AppMetrics } from './lib/metrics.ts';
 import { originAllowed } from './lib/origin.ts';
 import { createStorage, type Storage } from './lib/storage.ts';
 import { createUpdateChecker, type FetchLike, type UpdateChecker } from './lib/update-check.ts';
+import { registerAuthSweep } from './lib/auth-sweep.ts';
 import { registerDueReminderSweep } from './lib/due-reminders.ts';
 import { registerTrashSweep } from './lib/trash.ts';
 import { registerWebhookDelivery } from './lib/webhooks.ts';
@@ -114,6 +116,8 @@ export async function buildApp({
     await storage.close?.();
   });
   registerWebhookDelivery(app);
+  registerJsonDepthGuard(app);
+  registerAuthSweep(app);
   registerTrashSweep(app);
   registerDueReminderSweep(app);
 
@@ -164,6 +168,8 @@ export async function buildApp({
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'strict-origin-when-cross-origin');
     if (!request.url.startsWith('/api/docs')) reply.header('content-security-policy', CSP);
+    if (config.APP_URL.startsWith('https://'))
+      reply.header('strict-transport-security', `max-age=${config.HSTS_MAX_AGE}`);
   });
 
   await app.register(cookie);
